@@ -1,0 +1,15 @@
+[package]
+name = "clipper"
+version = "0.1.0"
+description = "Clipper desktop shell — launches the Python clipping engine and shows its one-card UI."
+edition = "2021"
+
+[lib]
+name = "clipper_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

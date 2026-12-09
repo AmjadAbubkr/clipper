@@ -1,0 +1,14 @@
+{
+  "name": "clipper-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clipper desktop shell (Tauri) — launches the Python engine sidecar and shows the one-card UI.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

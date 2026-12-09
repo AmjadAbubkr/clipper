@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clipper</title>
+<style>
+  body{margin:0;background:#0b0912;color:#fbf6ff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+  .box{text-align:center;max-width:420px;padding:24px}
+  h1{font-size:28px;margin:0 0 8px}h1 b{color:#ff4ba5}
+  p{color:#a99db7;margin:6px 0}
+  .spin{width:34px;height:34px;margin:18px auto;border-radius:50%;border:4px solid #30263e;border-top-color:#ff4ba5;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style></head>
+<body><div class="box">
+  <h1>Clip<b>per</b></h1>
+  <div class="spin"></div>
+  <p>Starting the Clipper engine…</p>
+  <p id="hint">First launch can take a moment. If this hangs, start the engine manually (engine\\neon\\run.ps1) and open http://127.0.0.1:8770/simple</p>
+</div>
+<script>
+  // The Tauri shell spawns the Python engine as a sidecar on 127.0.0.1:8770.
+  // Poll its health endpoint, then hand the window over to the real UI.
+  (async () => {
+    for (let i = 0; i < 120; i++) {
+      try {
+        const r = await fetch('http://127.0.0.1:8770/healthz', {cache: 'no-store'});
+        if (r.ok) { location.href = 'http://127.0.0.1:8770/simple'; return; }
+      } catch (e) { /* engine not up yet */ }
+      await new Promise(res => setTimeout(res, 1000));
+    }
+    document.getElementById('hint').textContent =
+      'The engine did not start. Start it manually (engine\\neon\\run.ps1), then reopen Clipper.';
+  })();
+</script>
+</body></html>

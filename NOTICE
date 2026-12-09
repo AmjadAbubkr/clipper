@@ -1,0 +1,45 @@
+Clipper — NOTICE
+================
+
+Clipper is free software released under the GNU Affero General Public License
+v3.0 (AGPL-3.0). See LICENSE for the full text. If you distribute Clipper (or a
+modified version of it), you must do so under AGPL-3.0 and make the complete
+corresponding source available.
+
+Components and their origins
+----------------------------
+
+1. Clipping engine (engine/neon/)
+   Based on NeonClipping by Ajay K Meena (https://github.com/iamajmeena/neonclipping),
+   Copyright (C) Ajay K Meena and contributors, licensed under AGPL-3.0.
+   The upstream license text ships in engine/neon/LICENSE and the upstream
+   NOTICE in engine/neon/NOTICE. Local modifications made for Clipper include:
+
+   - Arabic/RTL captions are forced to a clean full-line style (per-word
+     highlight styles scramble RTL word order in libass): Tahoma 92 for plain
+     lecture Arabic, Amiri Quran 140 for vocalised/Quranic text.
+   - Tashkeel-aware caption grouping; rolling-SRT import de-duplication.
+   - Export no longer uses `-hwaccel auto` (hardware-decoded frames corrupt
+     split/boxblur filter branches on some drivers, producing green half-frames).
+   - `/make` accepts `captions: false` to render clips with no burned captions.
+   - New one-card UI at `/simple` (paste link → captions on/off + style → clips)
+     and a "make clips from a link" card on the phone page (`/m`).
+   - Windows launcher selects a supported Python (3.10–3.13) instead of any
+     `python` on PATH; installers retargeted to AmjadAbubkr/clipper.
+   - Bundled Amiri Quran font (engine/neon/fonts/AmiriQuran-Regular.ttf).
+
+2. Automation suite (automation/social_automation/)
+   Original code written for the Clipper project (clip selection helpers,
+   caption rendering, Instagram/TikTok publishing, scheduling, and an MCP
+   client for AutoClip), released under AGPL-3.0 as part of Clipper.
+
+3. Fonts
+   - Amiri Quran: Copyright (c) Amiri Project, licensed under the SIL Open
+     Font License 1.1 (OFL-1.1).
+
+4. External tools (NOT included in this repository)
+   - AutoClip is a separate, external application. Clipper can optionally talk
+     to a locally installed AutoClip over MCP (automation/social_automation/
+     autoclip_client.py); no AutoClip code is redistributed here.
+   - FFmpeg, yt-dlp, faster-whisper and other Python packages are installed
+     from their upstream sources at setup time (see requirements files).

@@ -1,0 +1,7 @@
+# Clipper monorepo: standard ignores (upstream used a whitelist .gitignore; the product repo tracks source normally)
+__pycache__/
+.venv/
+data/
+*.pyc
+.env
+*.log
