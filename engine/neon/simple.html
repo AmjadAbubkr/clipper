@@ -19,10 +19,27 @@ select:disabled{opacity:.4}
 .row{display:flex;gap:12px}.row>div{flex:1}
 button.main{width:100%;padding:16px;border:0;border-radius:14px;background:var(--pink);color:#fff;font-size:17px;font-weight:700;cursor:pointer;margin-top:18px}
 button.main:disabled{opacity:.5;cursor:wait}
-.bar{height:8px;border-radius:99px;background:#0b0912;border:1px solid var(--line);overflow:hidden;margin-top:14px}
-.bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .4s}
+.bar{height:8px;border-radius:99px;background:#0b0912;border:1px solid var(--line);overflow:hidden;margin-top:14px;position:relative}
+.bar i{display:block;height:100%;width:0;background:var(--cyan);transition:width .5s}
+.bar.indet i{width:30%!important;animation:indet 1.3s ease-in-out infinite}
+@keyframes indet{0%{margin-left:-30%}100%{margin-left:105%}}
 .status{color:var(--muted);font-size:14px;margin-top:10px;min-height:21px}
 .err{color:#ff7a7a;font-size:14px;margin-top:8px;white-space:pre-wrap}
+.workhead{display:flex;align-items:center;gap:10px;margin-top:18px;font-variant-numeric:tabular-nums}
+.pulse{width:11px;height:11px;border-radius:50%;background:var(--cyan);flex:none;animation:pl 1.2s ease-in-out infinite}
+@keyframes pl{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
+.pulse.done{background:#7ee787;animation:none}
+.pulse.err{background:#ff7a7a;animation:none}
+#elapsed{font-weight:700}
+#heartbeat{color:var(--muted);font-size:13px}
+ol.steps{list-style:none;margin:14px 0 2px;padding:0}
+ol.steps li{color:var(--muted);padding:5px 0 5px 30px;position:relative;font-size:15px}
+ol.steps li::before{content:'';position:absolute;left:2px;top:10px;width:13px;height:13px;border-radius:50%;border:2px solid var(--line)}
+ol.steps li.active{color:var(--white);font-weight:600}
+ol.steps li.active::before{border-color:var(--pink);background:var(--pink);box-shadow:0 0 0 4px rgba(255,75,165,.18)}
+ol.steps li.done{color:var(--muted)}
+ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-align:center;font-weight:700;color:#0b0912;background:var(--cyan);border-color:var(--cyan)}
+.hint{color:var(--muted);font-size:13px;margin-top:8px;min-height:19px}
 .clip video{width:100%;border-radius:12px;background:#000}
 .clip .ttl{font-weight:600;margin:10px 0 2px}
 .clip .meta{color:var(--muted);font-size:13px}
@@ -69,8 +86,24 @@ button.main:disabled{opacity:.5;cursor:wait}
     <label class="f" for="count">Clips to make</label>
     <select id="count"><option>1</option><option selected>3</option><option>5</option></select>
     <button class="main" id="go">⚡ Make clips</button>
-    <div class="bar" id="barwrap"><i id="bar"></i></div>
-    <div class="status" id="status"></div>
+
+    <div id="work" class="hide">
+      <div class="workhead">
+        <span class="pulse" id="pulse"></span>
+        <span id="elapsed">0:00</span>
+        <span id="heartbeat"></span>
+      </div>
+      <ol class="steps" id="steps">
+        <li>Downloading your video</li>
+        <li>Finding the best moments</li>
+        <li>Transcribing speech</li>
+        <li>Rendering your clips</li>
+      </ol>
+      <div class="bar" id="barwrap"><i id="bar"></i></div>
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="hint" id="workhint"></div>
+    </div>
+
     <div class="err" id="err"></div>
   </div>
 
@@ -102,27 +135,101 @@ function addClip(c){
   d.querySelector('.meta').textContent=meta;
   $('results').prepend(d);
 }
+
+/* ---- live working status: elapsed timer + step checklist + heartbeat ----
+   The engine reports coarse stage strings (its progress field sits at a
+   fixed value for minutes), so progress here is derived from the stage:
+   steps tick off as stages advance, the bar is determinate while the
+   "speech N/M s" counter moves and indeterminate-shimmer otherwise, and a
+   500ms ticker proves liveness between polls. */
+let W=null;
+function fmtT(sec){sec=Math.max(0,Math.floor(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+function stepFor(stage){
+  const t=(stage||'').toLowerCase();
+  if(/export|render|encoding|mux/.test(t))return 3;
+  if(/speech|transcrib|caption|whisper|model/.test(t))return 2;
+  if(/preparing|finding|moment|analy|scanning|detect/.test(t))return 1;
+  if(/download|fetching|starting|source/.test(t))return 0;
+  return -1;
+}
+function paintSteps(cur){
+  document.querySelectorAll('#steps li').forEach((li,i)=>{
+    li.classList.toggle('done',i<cur);
+    li.classList.toggle('active',i===cur);
+  });
+}
+function tickUi(){
+  if(!W)return;
+  const now=Date.now();
+  $('elapsed').textContent=fmtT((now-W.t0)/1000);
+  $('heartbeat').textContent='· updated '+Math.max(0,Math.round((now-W.lastOk)/1000))+'s ago';
+  $('workhint').textContent=(now-W.lastStageAt>=45000)
+    ? 'Still working — this step can take a few minutes on long videos. This page updates itself; a quiet step is not a stuck one.'
+    : '';
+}
+function startWork(){
+  W={t0:Date.now(),lastStage:'',lastStageAt:Date.now(),lastOk:Date.now(),step:-1,ticker:setInterval(tickUi,500)};
+  $('work').classList.remove('hide');
+  $('pulse').className='pulse';
+  $('elapsed').textContent='0:00';
+  $('heartbeat').textContent='· updated 0s ago';
+  $('workhint').textContent='';
+  $('barwrap').classList.add('indet');
+  $('bar').style.width='0%';
+  paintSteps(-1);
+  tickUi();
+}
+function stopWork(ok){
+  if(!W)return;
+  clearInterval(W.ticker);
+  $('pulse').className='pulse '+(ok?'done':'err');
+  $('barwrap').classList.remove('indet');
+  if(ok){$('bar').style.width='100%';paintSteps(4);}
+  else paintSteps(W.step);
+  $('workhint').textContent='';
+  W=null;
+}
+function applyStage(stage){
+  if(!W)return;
+  if(stage&&stage!==W.lastStage){W.lastStage=stage;W.lastStageAt=Date.now();}
+  const st=stepFor(stage);
+  if(st>=0&&st>W.step)W.step=st;
+  if(W.step>=0)paintSteps(W.step);
+  const m=/speech\s*(\d+)\s*\/\s*(\d+)\s*s/i.exec(stage||'');
+  if(m&&W.step===2){
+    $('barwrap').classList.remove('indet');
+    $('bar').style.width=Math.round((2/4+(Number(m[1])/Math.max(1,Number(m[2])))*(1/4))*100)+'%';
+  }else if(W.step>=0){
+    $('barwrap').classList.add('indet');
+    $('bar').style.width=(W.step/4*100)+'%';
+  }
+  $('status').textContent=stage||'Working…';
+}
+
 $('go').onclick=async()=>{
   const url=$('url').value.trim();
   $('err').textContent='';
   if(!url){$('err').textContent='Paste a video link first.';return;}
-  const btn=$('go');btn.disabled=true;$('status').textContent='Starting…';
+  const btn=$('go');const oldLabel=btn.textContent;
+  btn.disabled=true;btn.textContent='Working…';
+  startWork();
+  const finish=(ok)=>{stopWork(ok);btn.disabled=false;btn.textContent=oldLabel;};
   try{
     const r=await api('/make',{url,count:Number($('count').value),language:$('lang').value||undefined,
       layout:'blur',captions:captionsOn,caption_style:captionsOn?$('style').value:'clean',moment_profile:'dialogue'});
     const tick=async()=>{
       try{
         const s=await api('/make/'+r.job);
+        if(W)W.lastOk=Date.now();
         (s.clips||[]).forEach(addClip);
-        $('bar').style.width=Math.round((s.progress||0)*100)+'%';
-        $('status').textContent=s.stage||s.status||'Working…';
-        if(s.status==='done'){$('status').textContent='Done ✓ — tap Download MP4 to save.';$('bar').style.width='100%';btn.disabled=false;return;}
-        if(s.status==='error'||s.error){$('err').textContent=s.error||'Something went wrong on the engine.';btn.disabled=false;return;}
-        setTimeout(tick,4000);
-      }catch(e){$('err').textContent=e.message;btn.disabled=false;}
+        applyStage(s.stage||'');
+        if(s.status==='done'){$('status').textContent='Done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ — tap Download MP4 to save.';finish(true);return;}
+        if(s.status==='error'||s.error){$('err').textContent=s.error||'Something went wrong on the engine.';finish(false);return;}
+        setTimeout(tick,2500);
+      }catch(e){$('err').textContent=e.message;finish(false);}
     };
     tick();
-  }catch(e){$('err').textContent=e.message;$('status').textContent='';btn.disabled=false;}
+  }catch(e){$('err').textContent=e.message;$('status').textContent='';finish(false);}
 };
 $('url').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
 </script>

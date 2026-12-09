@@ -91,7 +91,10 @@ remote remain available for power users, but they are not the front door.
 - `install.ps1` copy is still upstream Hinglish (functional, but rewrite in M3).
 - Engine auto-updater (`updater.py`) still points at upstream; disabled via
   `NEONCLIPPING_NO_AUTOUPDATE=1` in Clipper launchers. Remove/replace in M6.
-- The `/simple` page polls job status; WebSockets would be nicer later.
+- The `/simple` page polls job status every 2.5s and derives its step
+  checklist/progress from engine stage strings (the engine's numeric
+  progress sits at a fixed value during transcription, so it is not shown);
+  WebSockets would be nicer later.
 - Caption position follows the engine's talking-head layout (blur-band
   collage), not a creator-customisable template. Templates are a later axis.
 - Local Whisper on CPU is minutes-scale for long files (GPU-accelerated
