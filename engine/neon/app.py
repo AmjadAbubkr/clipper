@@ -35,6 +35,11 @@ async def lifespan(application):
  finally:application.processing_queue.close()
 
 app=FastAPI(lifespan=lifespan)
+# Clipper desktop: the Tauri webview loading page (origin tauri://localhost) polls /healthz
+# before handing the window to /simple; without CORS the browser blocks that fetch and the
+# spinner never ends even though the engine is up. Local origins only.
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(CORSMiddleware,allow_origin_regex=r'^(tauri://localhost|https?://(tauri\.localhost|localhost|127\.0\.0\.1)(:\d+)?)$',allow_methods=['GET','POST'],allow_headers=['Content-Type'])
 state={}
 import watchdog;watchdog.start(state,report.log_error)      # flags a job that has not moved for 15 minutes and logs where it waits
 def probe(p):

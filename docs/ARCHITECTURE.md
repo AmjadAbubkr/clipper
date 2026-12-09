@@ -96,3 +96,10 @@ remote remain available for power users, but they are not the front door.
   collage), not a creator-customisable template. Templates are a later axis.
 - Local Whisper on CPU is minutes-scale for long files (GPU-accelerated
   builds are optional extras in the installer).
+- Desktop shell is not single-instance yet: launching twice opens two
+  windows (the second engine exits on the port conflict; its loading page
+  still finds the first engine). Add `tauri-plugin-single-instance` in M3.
+- Engine serves CORS for local origins only (`tauri://localhost`,
+  localhost) so the desktop loading page can poll `/healthz` from the
+  webview; do not widen this to `*` (the engine binds beyond localhost in
+  phone/LAN mode, where the PIN gate is the protection).
