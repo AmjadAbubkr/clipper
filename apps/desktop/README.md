@@ -4,11 +4,13 @@ Windows-first native shell around the Python engine. The shell launches
 `engine/neon/app.py` as a sidecar on port 8770 and shows the engine's
 one-card UI (`/simple`) in its window.
 
-> **Status: scaffold — not yet compiled.** This shell was written before a
-> Rust toolchain was available on the development machine, so the first
-> `tauri build` is milestone M2 (see `../../docs/ARCHITECTURE.md`). Expect
-> small fixes on first compile; the engine side has no such caveat — it is
-> the tested NeonClipping-derived server.
+> **Status: M2 built and launch-verified (2026-12-09).** `tauri build`
+> produces `clipper.exe` (8.5MB) and an NSIS installer
+> (`Clipper_0.1.0_x64-setup.exe`, 7.6MB). Launch test: the window spawns
+> the engine sidecar, `/healthz` and `/simple` serve 200, and no orphan
+> process survives shutdown. Caveat for other machines: the sidecar finds
+> Python via the engine's `.venv` or PATH `python` — embedding a private
+> Python for end users (no prerequisites) is milestone M3.
 
 ## Prerequisites
 
@@ -32,9 +34,9 @@ npm run build                                # NSIS installer for Windows
 - `src/index.html` — loading page: polls `http://127.0.0.1:8770/healthz`,
   then redirects the window to `/simple`.
 - `src-tauri/src/lib.rs` — spawns the engine (`engine/neon/.venv` Python if
-  present, else `python`) with `NEONCLIPPING_NO_AUTOUPDATE=1`. M2 TODOs in
-  that file: kill the child on app exit, resolve the bundled-resources
-  engine path in release builds.
+  present, else `python` on PATH) with `NEONCLIPPING_NO_AUTOUPDATE=1`;
+  resolves the engine from bundled resources in release builds (dev-checkout
+  and exe-adjacent fallbacks included); kills the engine process on app exit.
 - `tauri.conf.json` — window, bundle resources (`engine/neon`), NSIS target.
   M3 will trim the bundled resources (exclude tests/docs/updater cruft) and
   decide the final Python packaging (embedded venv vs. PyInstaller) so

@@ -1,7 +1,8 @@
 # Clipper architecture
 
-Status: **M1 landed** (public repo + engine + simple UI). Desktop shell is
-scaffolded; everything below the shell is working and tested today.
+Status: **M1+M2 landed** (public repo + engine + simple UI + first compiled
+Windows desktop build). The shell compiles, launches its engine sidecar, and
+passes a launch test; embedding Python for end-user machines is M3.
 
 ## The product idea
 
@@ -61,9 +62,15 @@ remote remain available for power users, but they are not the front door.
 - **M1 — repo + engine + simple UI (done).** Public repo; vendored patched
   engine; `social_automation` copied in; `/simple` one-card UI; phone link
   card; `run.ps1` Python 3.10–3.13 selection; installers retargeted.
-- **M2 — Tauri shell compiles and launches the sidecar.** Needs Rust
-  toolchain (`rustup`), app icons (`tauri icon`), splash→engine-ready
-  navigation. Today `apps/desktop/` is a scaffold — **not yet compiled**.
+- **M2 — Tauri shell compiles and launches the sidecar (done 2026-12-09).**
+  Rust 1.100.1 + MSVC 14.44 (VS Build Tools installed on D: — C: had <6GB
+  free); generated icon (`make_icon.py` → `tauri icon`); Tauri 2.13 build
+  produced `clipper.exe` (8.5MB) and NSIS installer
+  `Clipper_0.1.0_x64-setup.exe` (7.6MB). Launch test: the window spawns the
+  engine, `/healthz` + `/simple` serve 200, and shutdown leaves no orphan
+  process (test used tree-kill; the compiled `RunEvent::ExitRequested` kill
+  path is in `lib.rs`). Caveat: sidecar Python today resolves via engine
+  `.venv` or PATH `python` (developer machines) — fully embedded Python is M3.
 - **M3 — Windows installer.** Bundle engine + Python sidecar (PyInstaller or
   embedded venv), NSIS via Tauri. Replace upstream Hinglish installer copy
   with Clipper copy; test a clean-machine install.
