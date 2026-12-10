@@ -89,6 +89,7 @@ its own `displayStage`, mirror this table.
 | simple | `Working…` (button + status fallback) | `cooking…` |
 | simple | `Paste a video link first.` | `paste a video link first, bestie — the box is right there.` |
 | simple | `· updated Xs ago` | `· last ping Xs ago` |
+| simple (eta, new) | — | `· estimating…` before any basis exists; then `· ~40s left` / `· about 2 min left` / `· about 1h 2m left` as it smooths in; `· almost done` under 10s. Done keeps `done in 1:23 ✓ …` (eta span clears). |
 | simple | `Still working — this step can take a few minutes … a quiet step is not a stuck one.` | `still cooking — this step can take a few minutes on long videos. no need to refresh; quiet does not mean stuck.` |
 | simple | `Done in 1:23 ✓ — tap Download MP4 to save.` | `done in 1:23 ✓ your clips are ready — hit download to save them.` |
 | simple | `Something went wrong on the engine.` | `engine glitched — see the message above, then hit cook my clips again.` |

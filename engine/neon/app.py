@@ -113,7 +113,7 @@ def simple_active():
   try:age=max(0.0,time.time()-(DATA/(job+'.state.json')).stat().st_mtime)
   except OSError:age=0.0
   if row.get('status') not in ('running','queued','starting','recording') and age>3600:return {'job':None}
-  return {'job':job,'status':row.get('status'),'stage':row.get('stage') or row.get('message') or '','phase':row.get('phase'),'progress':row.get('progress'),'clips':row.get('clips') or [],'error':row.get('error'),'age_s':round(age)}
+  return {'job':job,'status':row.get('status'),'stage':row.get('stage') or row.get('message') or '','phase':row.get('phase'),'progress':row.get('progress'),'clips':row.get('clips') or [],'error':row.get('error'),'age_s':round(age),'clip_started_at':row.get('clip_started_at'),'current_clip':row.get('current_clip'),'now':time.time()}
  return {'job':None}
 @app.get('/assets/{name}')
 def assets(name:str):
@@ -687,7 +687,7 @@ def start_make(b, previous=None):
     if finished(i):
      done.append(completed[str(i)]);save(job,{'clips':list(done)})
      continue
-    save(job,{'stage':f'Preparing clip {i+1}/{len(found)}','phase':'prepare','clip_index':i+1})
+    save(job,{'stage':f'Preparing clip {i+1}/{len(found)}','phase':'prepare','clip_index':i+1,'clip_started_at':time.time(),'current_clip':{'start':c['start'],'end':c['end']}})   # ETA basis for /simple: when this clip started + its planned length
     if (not moments or exact_time) and c.get('transcript') and b.get('hook_enabled') is not False and not (c.get('hook') and c.get('hook_evidence')):      # the judge's hook is already backed by a quote: no second AI call
      try:
       import smart
@@ -1021,7 +1021,7 @@ def resume_make(job:str):
 @app.get('/make/{job}')
 def make_status(job:str):
  if job not in state:raise HTTPException(404,'Job unavailable after restart. Please retry.')
- return {**report.note_job_error(state[job]),'can_resume':state[job].get('status')=='error' and (DATA/(job+'.resume.json')).is_file()}
+ return {**report.note_job_error(state[job]),'can_resume':state[job].get('status')=='error' and (DATA/(job+'.resume.json')).is_file(),'now':time.time()}
 @app.get('/status/{id}')
 def status(id:str):return report.note_job_error(state.get(id,{'status':'error','error':'Server restarted. Paste the link again to retry.'}))
 
