@@ -289,7 +289,7 @@ def start_export(b,job=None):
      for word in b['words']:
       a=float(word['start']);z=float(word['end']);text=str(word['text'])[:100]
       if math.isfinite(a) and math.isfinite(z) and 0<=a<z<=end-start+.1:words.append({'start':a,'end':z,'text':text})
-    else:words=transcribe(src,start,end,DATA,lambda msg:state[job].update(message=msg),b.get('language') or None)['words']
+    else:words=transcribe(src,start,end,DATA,lambda msg:state[job].update(message=msg),b.get('language') or None,style=style,word_timestamps=(True if censor_mode!='off' and censor_terms else None))['words']   # censoring keeps DTW-accurate word times; clean/RTL captions skip DTW
    dur=end-start;g2=graph
    placement=text_positions(layout,top,position,width,height);hook_y=placement['hook_y'];caption_pos=placement['caption_y'];hook_text=str(b.get('hook',''))
    fixes=glossary.entries()         # your words list (names, English words said in a Hindi accent): before and after Hinglish
@@ -465,6 +465,9 @@ def start_make(b, previous=None):
   count=requested_count(focus_brief,count)
  acc='best' if b.get('accurate')=='best' else 'fast'     # the turbo/"accurate" local model was removed: its captions were worse than YouTube's. Only Best Hindi (large-v3) uses a local model on purpose.
  layout=b.get('layout','blur');style=b.get('caption_style',captions.DEFAULT_STYLE);language=b.get('language') or None;want_caps=b.get('captions',True) is not False
+ try:censor_mode_req,censor_terms_req=clip_effects.settings(b)
+ except ValueError:censor_mode_req,censor_terms_req='off',set()
+ censor_active=censor_mode_req!='off' and bool(censor_terms_req)   # word censoring still needs timed words even with captions off
  if not languages.valid(language):raise HTTPException(400,'Choose Auto, Hinglish or a language from the list.')
  from translit import to_hinglish
  top_h=b.get('top');cam=b.get('cam') or {'x':0,'y':0,'w':.25,'h':.3};game=b.get('game') or {'x':.25,'y':0,'w':.75,'h':1}
@@ -711,6 +714,7 @@ def start_make(b, previous=None):
      if still:
       dropped_frozen.append({'start':c['start'],'end':c['end'],'title':c.get('title') or 'Skipped moment','frozen_share':round(share,2)});save(job,{'dropped_frozen':dropped_frozen,'stage':f'Skipped clip {i+1}: the picture is frozen (ad, BRB or loading screen)'})
       continue
+    if not cam_checked and not layouts.needs_cam(layout):cam_checked=True   # blur/fill/game need no camera: skip the detection entirely (measured ~36 s wasted)
     if not cam_checked:
      cam_checked=True
      try:
@@ -765,10 +769,13 @@ def start_make(b, previous=None):
     for k in styling.KEYS+brands.KEYS+hooks.KEYS:
      if b.get(k) not in (None,''):body[k]=b[k]
     if b.get('credit_auto') and uploader and not body.get('credit'):body['credit']='Clip: '+uploader[:40]
-    if acc!='fast' or not c.get('words'):
+    if not want_caps and not censor_active:
+     body['words']=c.get('words') or []   # captions off (and no censoring): skip the final transcription pass (export drops the words anyway); words already in hand stay for the editor
+     save(job,{'caption_source':'Captions off'})
+    elif acc!='fast' or not c.get('words'):
      # local speech model: only when you ask for Accurate / Best, or the video has no YouTube captions (local files, Twitch)
      save(job,{'stage':f'Accurate captions {i+1}/{len(found)}'})
-     body['words']=transcribe(DATA/(sid2+'.mp4'),start,end,DATA,(lambda m,i=i:save(job,{'stage':f'Accurate captions {i+1}/{len(found)} · {m}'})),lang,(large_v3() if acc=='best' else None))['words']
+     body['words']=transcribe(DATA/(sid2+'.mp4'),start,end,DATA,(lambda m,i=i:save(job,{'stage':f'Accurate captions {i+1}/{len(found)} · {m}'})),lang,(large_v3() if acc=='best' else None),style=style)['words']
     else:
      ws=c['words']       # YouTube's own captions: better than a local model on game audio, and no waiting
      if lang=='hinglish':
@@ -828,7 +835,7 @@ def live_render(sess,start,dur,why,chat_feature):
  real=_dur(out);lap('cut')
  lang=o.get('language') or None;want_caps=o.get('captions',True) is not False
  if want_caps:
-  res=transcribe(out,0,real,DATA,lambda m:None,('hinglish' if lang=='hinglish' else lang),'base')
+  res=transcribe(out,0,real,DATA,lambda m:None,('hinglish' if lang=='hinglish' else lang),'base',style=o.get('caption_style',captions.DEFAULT_STYLE))
   words=res['words']
   if res.get('language')=='hi' and lang in (None,'hinglish'):
    words=[dict(w,text=to_hinglish(w['text'])) for w in words]

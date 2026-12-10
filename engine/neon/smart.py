@@ -1,7 +1,7 @@
 """Smart highlight refinement: shortlist by motion/audio, read each candidate's
 transcript locally, let local Ollama score and title it. Falls back to the
 activity score when Ollama is unavailable."""
-import json, urllib.request
+import json, time, urllib.request
 from highlights import rank
 import excite, learn
 import curation
@@ -59,20 +59,32 @@ def post_extras(out,clip_text):
     desc=re.sub(r'\s{2,}',' ',_LINKS.sub('',re.sub(r'[\x00-\x1f\x7f]+',' ',str(out.get('description') or '')))).strip()[:300]
     return {'highlight_words':words[:6],'hashtags':tags[:8],'description':desc}
 
+_OLLAMA_PROBE={'at':0.0,'names':None}   # memoised /api/tags result (names list, or None when Ollama is absent/dead)
+OLLAMA_PROBE_TTL=60.0                     # seconds: long enough to kill the ~5 probes/job (~12 s when Ollama is dead), short enough to notice Ollama starting soon after
+
+def _ollama_names():
+    """Model names from Ollama, probed at most once per TTL per process. Simple memo: dict writes are atomic under the GIL."""
+    now=time.monotonic()
+    if now-_OLLAMA_PROBE['at']<OLLAMA_PROBE_TTL:return _OLLAMA_PROBE['names']
+    try:
+        names=[m['name'] for m in json.load(urllib.request.urlopen(OLLAMA+'/api/tags',timeout=3))['models']]
+    except Exception:
+        names=None
+    _OLLAMA_PROBE['at']=now;_OLLAMA_PROBE['names']=names
+    return names
+
 def _model(quality=False):
     cloud=llm.model_name()
-    if cloud:return cloud          # the user switched Cloud AI on: it replaces Ollama
-    try:
-        tags=json.load(urllib.request.urlopen(OLLAMA+'/api/tags',timeout=3))['models']
-        names=[m['name'] for m in tags]
-        if quality:
-            for n in names:
-                if n.startswith('gemma4:'):return n
-        for pref in ('llama3.2','qwen','gemma','llama'):
-            for n in names:
-                if pref in n:return n
-        return names[0] if names else None
-    except Exception:return None
+    if cloud:return cloud          # the user switched Cloud AI on: it replaces Ollama (checked live each call: it is a local file read, not a probe)
+    names=_ollama_names()
+    if not names:return None
+    if quality:
+        for n in names:
+            if n.startswith('gemma4:'):return n
+    for pref in ('llama3.2','qwen','gemma','llama'):
+        for n in names:
+            if pref in n:return n
+    return names[0] if names else None
 
 def _payload(model,prompt,budget=250,temperature=.25):
     payload={'model':model,'prompt':prompt,'stream':False,'format':'json','options':{'temperature':temperature,'num_predict':budget}}
