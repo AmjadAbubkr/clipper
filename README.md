@@ -38,7 +38,7 @@ a native windows desktop app (tauri shell + python engine sidecar) is cooking in
 |---|---|
 | `engine/neon/` | clipping engine (vendored from [NeonClipping](https://github.com/iamajmeena/neonclipping), AGPL-3.0, with clipper's arabic/captions fixes — see [NOTICE](NOTICE)). fastapi server on port 8770. |
 | `automation/social_automation/` | scheduling + publishing suite: clip selection/caption helpers, instagram/tiktok publishers, and an mcp client for the optional external [AutoClip](https://github.com/iamajmeena/neonclipping) app. |
-| `apps/desktop/` | tauri desktop shell (windows first). scaffold — first compiled build is the next milestone. |
+| `apps/desktop/` | tauri desktop shell (windows first). first compiled build exists (release exe + NSIS installer in `src-tauri/target/release/` after a build). |
 | `docs/ARCHITECTURE.md` | how the pieces fit together, decisions, roadmap, known limitations. |
 
 ## development

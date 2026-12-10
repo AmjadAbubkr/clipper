@@ -39,7 +39,7 @@ def render_remotion_clip(clean_video: Path, source_srt: Path, start_ms: int, end
                          captions_are_local: bool = False, style: str = "highlight") -> Path:
     if style not in {"highlight", "pop", "box"}:
         raise ValueError("Caption style must be highlight, pop, or box")
-    font = PROJECT_DIR / "assets" / "fonts" / "AmiriQuran-Regular.ttf"
+    font = PROJECT_DIR / "engine" / "neon" / "fonts" / "AmiriQuran-Regular.ttf"
     if not font.is_file():
         raise RuntimeError(f"Required project font is missing: {font}")
     duration = (end_ms - start_ms) / 1000

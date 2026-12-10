@@ -10,7 +10,7 @@ from pathlib import Path
 from .ffmpeg_runner import run_ffmpeg
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-FONTS_DIR = PROJECT_DIR / "assets" / "fonts"
+FONTS_DIR = PROJECT_DIR / "engine" / "neon" / "fonts"
 AMIRI_QURAN_FONT = FONTS_DIR / "AmiriQuran-Regular.ttf"
 SAFE_BOTTOM_PX = 230
 SAFE_SIDE_PX = 80
