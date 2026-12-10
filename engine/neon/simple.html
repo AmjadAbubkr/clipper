@@ -48,13 +48,35 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
 .clip .acts a.primary{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:600}
 .foot{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
 .foot a{color:var(--cyan);text-decoration:none}
+.tabs{display:flex;gap:8px;margin:0 0 14px}
+.tabs button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:15px;cursor:pointer}
+.tabs button.on{background:var(--pink);border-color:var(--pink);color:#fff;font-weight:600}
+.hist-tools{display:flex;gap:8px;margin:14px 0}
+.hist-tools input{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#0b0912;color:var(--white);font-size:16px}
+.hist-tools button{padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:#0b0912;color:var(--white);font-size:15px;cursor:pointer}
+.clip img.cover{width:100%;border-radius:12px;background:#000;display:block;cursor:pointer}
+.clip .player video{width:100%;border-radius:12px;background:#000}
+.hist-acts{flex-wrap:wrap}
+.hist-acts button,.hist-acts a{flex:1 1 42%}
+.hist-acts button{padding:11px;border-radius:10px;border:1px solid var(--line);background:#0b0912;color:var(--white);font-size:14px;cursor:pointer}
+.hist-acts button.danger{color:#ff7a7a;border-color:#ff7a7a}
+.rename-row{display:flex;gap:8px;margin-top:10px}
+.rename-row input{flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0b0912;color:var(--white);font-size:15px}
+.rename-row button{padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:#0b0912;color:var(--white);font-size:14px;cursor:pointer}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;max-width:92vw;background:var(--panel);border:1px solid var(--pink);color:var(--white);padding:12px 16px;border-radius:12px;font-size:14px;z-index:9}
+.empty-hint{color:var(--muted);text-align:center;padding:26px 10px}
 .hide{display:none}
 </style></head>
 <body><div class="wrap">
   <h1>Clip<b>per</b></h1>
   <p class="sub">drop a link. get vertical clips. captions if you want 'em.</p>
 
-  <div class="card">
+  <div class="tabs">
+    <button type="button" id="tab-make" class="on">make clips</button>
+    <button type="button" id="tab-history">history</button>
+  </div>
+
+  <div class="card" id="make-card">
     <label class="f" for="url">video link</label>
     <input id="url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocapitalize="off" autocorrect="off" spellcheck="false">
     <label class="f">captions — on or off, your call</label>
@@ -108,6 +130,16 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
   </div>
 
   <div id="results"></div>
+
+  <div id="history-panel" class="hide">
+    <div class="hist-tools">
+      <input id="hist-search" type="text" placeholder="search your clips…" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button type="button" id="hist-refresh">refresh</button>
+    </div>
+    <div class="status" id="hist-status" aria-live="polite"></div>
+    <div id="hist-list"></div>
+  </div>
+  <div id="toast" class="hide" aria-live="polite"></div>
 
   <p class="foot"><a href="/">advanced studio</a> · <a href="/m">phone view</a> · clipper is free + open-source (AGPL-3.0)</p>
 </div>
@@ -283,5 +315,113 @@ $('go').onclick=async()=>{
   }catch(e){$('err').textContent=e.message;$('status').textContent='';finish(false);}
 };
 $('url').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
+
+/* ---- history tab: every finished clip (/library, newest first) ----
+   Switching tabs only hides the make card — a job already cooking keeps
+   polling in the background and its clips land in #results as usual. */
+let histClips=null,histTimer=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hide');clearTimeout(histTimer);histTimer=setTimeout(()=>t.classList.add('hide'),3600);}
+function showTab(tab){
+  const hist=tab==='history';
+  $('tab-make').classList.toggle('on',!hist);
+  $('tab-history').classList.toggle('on',hist);
+  $('make-card').classList.toggle('hide',hist);
+  $('results').classList.toggle('hide',hist);
+  $('history-panel').classList.toggle('hide',!hist);
+  if(hist&&!histClips)loadHistory();
+}
+$('tab-make').onclick=()=>showTab('make');
+$('tab-history').onclick=()=>showTab('history');
+function histMeta(c){
+  const parts=[];
+  if(c.created){const d=new Date(c.created*1000);if(!isNaN(d))parts.push(d.toLocaleString());}
+  if(c.meta&&c.meta.duration)parts.push(fmtT(c.meta.duration));
+  if(c.score!==null&&c.score!==undefined)parts.push('score '+c.score);
+  return parts.join(' · ');
+}
+function renderHistory(){
+  const list=$('hist-list');list.innerHTML='';
+  const q=($('hist-search').value||'').trim().toLowerCase();
+  const clips=(histClips||[]).filter(c=>!q||(c.title||'').toLowerCase().includes(q));
+  const empty=text=>{
+    const e=document.createElement('div');e.className='empty-hint';e.textContent=text;list.append(e);return e;
+  };
+  if(!histClips||!histClips.length){empty('nothing here yet — cook your first clip, bestie.');return;}
+  if(!clips.length){empty('no clips match that search — try another word.');return;}
+  clips.forEach(c=>list.append(histCard(c)));
+}
+function histCard(c){
+  const d=document.createElement('div');d.className='card clip';
+  d.innerHTML='<img class="cover" alt="" loading="lazy">'
+    +'<div class="player hide"><video controls playsinline preload="metadata"></video></div>'
+    +'<div class="ttl"></div><div class="meta"></div>'
+    +'<div class="acts hist-acts">'
+    +'<button type="button" data-act="play">play</button>'
+    +'<a class="primary" data-act="download" download>↓ download mp4</a>'
+    +(c.srt?'<a data-act="srt" download>↓ srt captions</a>':'')
+    +(c.ass?'<a data-act="ass" download>↓ ass captions</a>':'')
+    +'<button type="button" data-act="copy">copy file</button>'
+    +'<button type="button" data-act="open">send / show in folder</button>'
+    +'<button type="button" data-act="rename">rename</button>'
+    +'<button type="button" data-act="delete" class="danger">delete</button>'
+    +'</div>'
+    +'<div class="rename-row hide"><input type="text" maxlength="120"><button type="button" data-act="save">save title</button><button type="button" data-act="cancel">cancel</button></div>';
+  if(!/^[A-Za-z0-9]+$/.test(c.id||''))return d;
+  const cover=d.querySelector('img.cover'),player=d.querySelector('.player'),vid=d.querySelector('video');
+  const playBtn=d.querySelector('[data-act=play]'),renameRow=d.querySelector('.rename-row'),renameIn=d.querySelector('.rename-row input');
+  cover.onerror=()=>{cover.classList.add('hide');};
+  cover.src='/cover/'+c.id;
+  vid.src='/media/'+c.id;
+  d.querySelector('[data-act=download]').href='/media/'+c.id;
+  if(c.srt)d.querySelector('[data-act=srt]').href='/text/'+c.id+'/srt';
+  if(c.ass)d.querySelector('[data-act=ass]').href='/text/'+c.id+'/ass';
+  d.querySelector('.ttl').textContent=c.title||'your clip';
+  d.querySelector('.meta').textContent=histMeta(c);
+  const togglePlay=()=>{
+    const open=!player.classList.toggle('hide');
+    playBtn.textContent=open?'pause':'play';
+    cover.classList.toggle('hide',open);
+    if(open)vid.play().catch(()=>{});else vid.pause();
+  };
+  playBtn.onclick=togglePlay;cover.onclick=togglePlay;
+  d.querySelector('[data-act=copy]').onclick=async()=>{
+    try{
+      const r=await api('/history/'+c.id+'/copy',{});
+      if(r.copied==='file')toast('copied ✓ paste it into explorer, whatsapp or telegram.');
+      else{try{await navigator.clipboard.writeText(r.path||'');toast('copied the file path ✓ paste it anywhere to share.');}catch(e){toast('could not copy — the file is at '+(r.path||''));}}
+    }catch(e){toast(e.message);}
+  };
+  d.querySelector('[data-act=open]').onclick=async()=>{
+    try{await api('/history/'+c.id+'/open',{});toast('folder opened with your clip picked out ✓ right-click it → send to / share.');}
+    catch(e){toast(e.message);}
+  };
+  d.querySelector('[data-act=rename]').onclick=()=>{renameIn.value=c.title||'';renameRow.classList.remove('hide');renameIn.focus();renameIn.select();};
+  d.querySelector('[data-act=cancel]').onclick=()=>renameRow.classList.add('hide');
+  const saveRename=async()=>{
+    const t=renameIn.value.trim();
+    if(!t){toast('give it a title first — an empty one does not count.');return;}
+    try{const r=await api('/history/'+c.id+'/rename',{title:t});c.title=r.title;d.querySelector('.ttl').textContent=r.title;renameRow.classList.add('hide');toast('renamed ✓');}
+    catch(e){toast(e.message);}
+  };
+  d.querySelector('[data-act=save]').onclick=saveRename;
+  renameIn.addEventListener('keydown',e=>{if(e.key==='Enter')saveRename();});
+  d.querySelector('[data-act=delete]').onclick=async()=>{
+    if(!confirm('delete "'+(c.title||'your clip')+'"?\nthe clip file goes away for good — no undo.'))return;
+    try{
+      const r=await fetch('/history/'+c.id,{method:'DELETE'});
+      const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){j={}}
+      if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));
+      histClips=histClips.filter(x=>x.id!==c.id);renderHistory();toast('deleted ✓ gone.');
+    }catch(e){toast(e.message);}
+  };
+  return d;
+}
+async function loadHistory(){
+  $('hist-status').textContent='loading your clips…';
+  try{histClips=await api('/library');$('hist-status').textContent='';renderHistory();}
+  catch(e){$('hist-status').textContent='';toast(e.message);}
+}
+$('hist-refresh').onclick=()=>loadHistory();
+$('hist-search').addEventListener('input',()=>{if(histClips)renderHistory();});
 </script>
 </body></html>
