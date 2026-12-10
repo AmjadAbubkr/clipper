@@ -36,6 +36,12 @@ class SimplePage(unittest.TestCase):
         self.assertNotIn('<a href="/">advanced studio', r.text)
         self.assertIn('/open', r.text)
 
+    def test_simple_shows_eta_next_to_the_elapsed_timer(self):
+        r = self.c.get("/simple")
+        self.assertIn('id="eta"', r.text)
+        self.assertIn('estimating…', r.text)
+        self.assertIn('almost done', r.text)
+
     def test_simple_warns_to_keep_the_app_open_while_cooking(self):
         r = self.c.get("/simple")
         self.assertIn('id="keephint"', r.text)

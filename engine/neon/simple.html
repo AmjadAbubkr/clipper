@@ -31,7 +31,7 @@ button.main:disabled{opacity:.5;cursor:wait}
 .pulse.done{background:#7ee787;animation:none}
 .pulse.err{background:#ff7a7a;animation:none}
 #elapsed{font-weight:700}
-#heartbeat{color:var(--muted);font-size:13px}
+#eta,#heartbeat{color:var(--muted);font-size:13px}
 ol.steps{list-style:none;margin:14px 0 2px;padding:0}
 ol.steps li{color:var(--muted);padding:5px 0 5px 30px;position:relative;font-size:15px}
 ol.steps li::before{content:'';position:absolute;left:2px;top:10px;width:13px;height:13px;border-radius:50%;border:2px solid var(--line)}
@@ -113,6 +113,7 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
       <div class="workhead">
         <span class="pulse" id="pulse"></span>
         <span id="elapsed">0:00</span>
+        <span id="eta"></span>
         <span id="heartbeat"></span>
       </div>
       <ol class="steps" id="steps">
@@ -203,20 +204,180 @@ function paintSteps(cur){
     li.classList.toggle('active',i===cur);
   });
 }
+/* ---- ETA: estimated time to finish, from signals already in every poll ----
+   Stage counters ("Accurate captions i/N · speech a/b s", "Exporting clip
+   i/N"), candidates and clips[] are in the /make/{job} payload; the engine
+   also stamps clip_started_at + current_clip{start,end} when a clip starts
+   (additive, see app.py) — the planned clip length is the one basis the
+   page cannot otherwise see, and the speech counter alone is too sparse
+   (faster-whisper only reports per long segment, often once per clip).
+   Bases, blended, strongest last:
+   - prior: planned audio seconds × measured cost per audio-second
+     (audit: transcription with DTW off 110 CPU-s/30s ≈ 1.5 wall-s/audio-s
+     at ~2 threads, export ≈0.9, plus flat overhead) minus time in clip;
+   - speech rate: Δ(speech a)/Δwall, or a single sample a/elapsed since the
+     Accurate-captions stage began, → remaining transcription + export tail;
+   - per-clip calibration: measured wall-per-audio-second (median) from
+     finished clips × planned lengths — weighted heaviest once it exists.
+   Engine `progress` is never extrapolated: it sits at 0.6 for the whole
+   prepare/render stretch, so elapsed/progress would lie for minutes.
+   Before a clip's plan exists (download / finding moments) the ETA stays
+   null and the page shows "estimating…" — never a wild guess. The raw
+   estimate is EMA-smoothed across polls so it cannot jump by minutes
+   between pings, and it is clamped to [0, 6h]. Pure: time is passed in,
+   so tests/test_eta.js can drive it with synthetic poll sequences. */
+/* ETA-BEGIN */
+function etaParseClip(stage){
+  const m=/(?:preparing clip|accurate captions|fixing caption spelling|exporting clip|writing opening heading|checking facecam reaction|rendered)\s*(\d+)\s*\/\s*(\d+)/i.exec(stage||'');
+  return m?{i:Number(m[1]),n:Number(m[2])}:null;
+}
+function etaParseSpeech(stage){
+  const m=/speech\s*(\d+)\s*\/\s*(\d+)\s*s/i.exec(stage||'');
+  return m?{a:Number(m[1]),b:Number(m[2])}:null;
+}
+function createEtaState(){
+  return {total:null,curClip:null,clipStartAt:{},clipAudioSec:{},curAudioSec:null,captionsAt:{},captionsSince:null,exportingSince:null,doneCount:0,
+    clipDurations:[],clipCal:[],speechClip:null,speechA:null,speechB:null,speechAt:0,rate:null,smooth:null,smoothAt:0};
+}
+function etaMedian(xs){const s=[...xs].sort((a,b)=>a-b);return s.length?s[Math.floor(s.length/2)]:null;}
+function etaRawSec(st,now){
+  const after=(st.total!=null&&st.curClip!=null)?Math.max(0,st.total-st.curClip)
+    :(st.total!=null?Math.max(0,st.total-st.doneCount):0);
+  const inCur=(st.curClip!=null&&st.clipStartAt[st.curClip]!=null)?Math.max(0,(now-st.clipStartAt[st.curClip])/1000):0;
+  const bSeen=Object.values(st.clipAudioSec||{}).filter(x=>x>0);
+  const bAvg=bSeen.length?bSeen.reduce((a,b)=>a+b,0)/bSeen.length:(st.curAudioSec||0);
+  // per-clip calibration: measured wall-seconds per audio-second (robust to
+  // varying clip lengths), falling back to raw wall times when no plan seen.
+  let cal=null;
+  const calAud=(st.clipCal||[]).filter(x=>x.audio>0);
+  if(calAud.length&&st.curClip!=null&&st.curAudioSec>0){
+    const wpa=etaMedian(calAud.map(x=>x.wall/x.audio));
+    const curTotal=st.curAudioSec*wpa;
+    const remainCur=st.exportingSince!=null
+      ?Math.max(1,curTotal*0.25-Math.max(0,(now-st.exportingSince)/1000))
+      :Math.min(curTotal,Math.max(curTotal*0.08,curTotal-inCur));
+    cal=remainCur+bAvg*wpa*after;
+  }else if(st.clipDurations.length&&st.total!=null&&st.curClip!=null){
+    const avg=etaMedian(st.clipDurations);
+    const remainCur=st.exportingSince!=null
+      ?Math.max(1,avg*0.25-Math.max(0,(now-st.exportingSince)/1000))
+      :Math.min(avg,Math.max(avg*0.08,avg-inCur));
+    cal=remainCur+avg*after;
+  }
+  // speech rate: Δ-rate when ≥2 samples, else one sparse sample a/elapsed.
+  let sp=null;
+  let rateUse=st.rate;
+  if(rateUse==null&&st.speechA>0&&st.captionsSince!=null&&(st.curClip==null||st.speechClip===st.curClip)){
+    const el=(now-st.captionsSince)/1000;
+    if(el>=5)rateUse=st.speechA/el;
+  }
+  const B=st.speechB!=null?st.speechB:st.curAudioSec;
+  if(rateUse!=null&&rateUse>0&&B!=null&&st.speechA!=null){
+    const transTotal=B/rateUse;
+    const tail=Math.min(120,Math.max(8,0.22*transTotal));
+    const perClip=transTotal+tail+5;
+    if(st.exportingSince!=null&&st.speechClip===st.curClip&&st.curClip!=null)
+      sp=Math.max(1,tail-Math.max(0,(now-st.exportingSince)/1000))+perClip*after;
+    else{
+      const transLeft=Math.max(0,(B-st.speechA)/rateUse-Math.max(0,(now-st.speechAt)/1000));
+      sp=transLeft+tail+perClip*after;
+    }
+  }
+  // prior: planned clip length × audit cost per audio-second. Only until a
+  // measured basis (speech sample / finished clip) exists for this job.
+  let prior=null;
+  if(st.curClip!=null&&st.curAudioSec>0){
+    const firstBonus=(st.doneCount===0&&st.curClip===1)?10:0;
+    prior=Math.max(2,18+firstBonus+st.curAudioSec*2.4-inCur)+(8+bAvg*2.4)*after;
+  }
+  let v=null;
+  if(cal!=null&&(sp!=null||prior!=null))v=0.7*cal+0.3*(sp!=null?sp:prior);
+  else if(sp!=null&&prior!=null)v=0.65*sp+0.35*prior;
+  else v=cal!=null?cal:(sp!=null?sp:prior);
+  return (v!=null&&isFinite(v))?Math.min(6*3600,Math.max(0,v)):null;
+}
+function etaUpdate(st,poll,now){
+  if(!st)return;
+  poll=poll||{};
+  const stage=poll.stage||'';
+  const cnt=etaParseClip(stage);
+  if(cnt&&cnt.n>0)st.total=cnt.n;
+  if(st.total==null&&poll.candidates>0)st.total=poll.candidates;
+  const idx=cnt?cnt.i:(poll.clipIndex||null);
+  if(idx!=null&&idx>0){
+    if(st.curClip!==idx){st.curClip=idx;st.exportingSince=null;st.speechClip=null;st.speechA=null;st.speechB=null;st.captionsSince=null;st.curAudioSec=null;}
+    if(st.clipStartAt[idx]==null)st.clipStartAt[idx]=(poll.clipStartedAgoSec!=null)?now-Math.max(0,poll.clipStartedAgoSec)*1000:now;
+    if(poll.clipAudioSec>0){st.clipAudioSec[idx]=poll.clipAudioSec;if(idx===st.curClip)st.curAudioSec=poll.clipAudioSec;}
+  }
+  if(/accurate captions/i.test(stage)&&st.curClip!=null&&st.captionsAt[st.curClip]==null){st.captionsAt[st.curClip]=now;st.captionsSince=now;}
+  if(/exporting clip/i.test(stage)&&st.exportingSince==null)st.exportingSince=now;
+  const sp=etaParseSpeech(stage);
+  if(sp){
+    const clipKey=st.curClip!=null?st.curClip:(st.speechClip!=null?st.speechClip:'u');
+    if(st.speechClip!==clipKey){st.speechClip=clipKey;st.speechA=null;st.speechB=null;st.speechAt=now;}
+    if(st.speechA!=null&&sp.a>st.speechA&&now>st.speechAt){
+      const inst=(sp.a-st.speechA)/Math.max(0.5,(now-st.speechAt)/1000);
+      if(isFinite(inst)&&inst>=0.02&&inst<=20)st.rate=st.rate==null?inst:0.65*st.rate+0.35*inst;
+    }
+    st.speechA=sp.a;st.speechB=sp.b;st.speechAt=now;
+  }
+  const doneNow=poll.clipsDone||0;
+  if(doneNow>st.doneCount){
+    for(let k=st.doneCount+1;k<=doneNow;k++){
+      const s0=st.clipStartAt[k];
+      if(s0!=null&&now>s0){
+        const wall=(now-s0)/1000;
+        st.clipDurations.push(wall);
+        const aud=st.clipAudioSec[k]!=null?st.clipAudioSec[k]:(st.speechClip===k?st.speechB:null);
+        st.clipCal.push({wall:wall,audio:(aud>0?aud:null)});
+      }
+    }
+    st.doneCount=doneNow;
+  }
+  const raw=etaRawSec(st,now);
+  if(raw!=null){
+    if(st.smooth==null)st.smooth=raw;
+    else{
+      const decayed=Math.max(0,st.smooth-Math.max(0,(now-st.smoothAt)/1000));
+      st.smooth=0.6*decayed+0.4*raw;
+    }
+    st.smoothAt=now;
+  }
+}
+function etaEstimateSec(st,now){
+  if(!st||st.smooth==null)return null;
+  const v=st.smooth-Math.max(0,(now-st.smoothAt)/1000);
+  return isFinite(v)?Math.max(0,v):null;
+}
+function etaFormat(sec){
+  if(sec==null||!isFinite(sec))return 'estimating…';
+  if(sec<10)return 'almost done';
+  if(sec<60)return '~'+Math.round(sec)+'s left';
+  if(sec<3600)return 'about '+Math.round(sec/60)+' min left';
+  const h=Math.floor(sec/3600),m=Math.round((sec%3600)/60);
+  return 'about '+h+'h'+(m?' '+m+'m':'')+' left';
+}
+/* ETA-END */
+function paintEta(){
+  if(!W||!W.eta)return;
+  $('eta').textContent='· '+etaFormat(etaEstimateSec(W.eta,Date.now()));
+}
 function tickUi(){
   if(!W)return;
   const now=Date.now();
   $('elapsed').textContent=fmtT((now-W.t0)/1000);
   $('heartbeat').textContent='· last ping '+Math.max(0,Math.round((now-W.lastOk)/1000))+'s ago';
+  paintEta();
   $('workhint').textContent=(now-W.lastStageAt>=45000)
     ? 'still cooking — this step can take a few minutes on long videos. no need to refresh; quiet does not mean stuck.'
     : '';
 }
 function startWork(){
-  W={t0:Date.now(),lastStage:'',lastStageAt:Date.now(),lastOk:Date.now(),step:-1,ticker:setInterval(tickUi,500)};
+  W={t0:Date.now(),lastStage:'',lastStageAt:Date.now(),lastOk:Date.now(),step:-1,eta:createEtaState(),ticker:setInterval(tickUi,500)};
   $('work').classList.remove('hide');
   $('pulse').className='pulse';
   $('elapsed').textContent='0:00';
+  $('eta').textContent='· estimating…';
   $('heartbeat').textContent='· last ping 0s ago';
   $('workhint').textContent='';
   $('keephint').classList.remove('hide');
@@ -233,6 +394,7 @@ function stopWork(ok){
   if(ok){$('bar').style.width='100%';paintSteps(4);}
   else paintSteps(W.step);
   $('workhint').textContent='';
+  $('eta').textContent='';
   $('keephint').classList.add('hide');
   W=null;
 }
@@ -270,7 +432,7 @@ function displayStage(stage){
   if(/starting/.test(t))return 'warming up… hold tight';
   return stage||'cooking…';
 }
-function applyStage(stage,phase,progress){
+function applyStage(stage,phase,progress,clipsDone,candidates,clipAudioSec,clipStartedAgoSec){
   if(!W)return;
   if(stage&&stage!==W.lastStage){W.lastStage=stage;W.lastStageAt=Date.now();}
   const st=stepFor(stage,phase);
@@ -290,6 +452,7 @@ function applyStage(stage,phase,progress){
     $('bar').style.width=(W.step/4*100)+'%';
   }
   $('status').textContent=displayStage(stage);
+  if(W.eta){etaUpdate(W.eta,{stage:stage,phase:phase,progress:progress,clipsDone:clipsDone||0,candidates:candidates||0,clipAudioSec:clipAudioSec||0,clipStartedAgoSec:clipStartedAgoSec},Date.now());paintEta();}
 }
 
 function pollJob(jobId,btn){
@@ -301,7 +464,9 @@ function pollJob(jobId,btn){
       const s=await api('/make/'+jobId);
       if(W)W.lastOk=Date.now();
       (s.clips||[]).forEach(addClip);
-      applyStage(s.stage||'',s.phase,s.progress);
+      applyStage(s.stage||'',s.phase,s.progress,(s.clips||[]).length,s.candidates,
+        (s.current_clip&&s.current_clip.end>s.current_clip.start)?(s.current_clip.end-s.current_clip.start):0,
+        (typeof s.clip_started_at==='number'&&typeof s.now==='number')?Math.max(0,s.now-s.clip_started_at):null);
       if(s.status==='done'){$('status').textContent='done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ your clips are ready — hit download to save them.';finish(true);return;}
       if(s.status==='error'||s.error){$('err').textContent=s.error||'engine glitched — see the message above, then hit cook my clips again.';finish(false);return;}
       setTimeout(tick,2500);
@@ -315,7 +480,7 @@ function showDoneClips(){
   $('pulse').className='pulse done';
   $('barwrap').classList.remove('indet');$('bar').style.width='100%';paintSteps(4);
   $('status').textContent='welcome back — your clips finished while you were away ✓ hit download to save them.';
-  $('heartbeat').textContent='';$('elapsed').textContent='';
+  $('heartbeat').textContent='';$('elapsed').textContent='';$('eta').textContent='';
   $('workhint').textContent='';$('keephint').classList.add('hide');
 }
 async function resumeLastJob(){
