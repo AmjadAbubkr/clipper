@@ -15,6 +15,7 @@
   <div class="spin"></div>
   <p>warming up the engine… hold tight</p>
   <p id="hint">first launch takes a sec, no cap. if it hangs: start the engine yourself (engine\\neon\\run.ps1), then open http://127.0.0.1:8770/simple</p>
+  <p><a href="http://127.0.0.1:8770/simple" style="color:#58e8f7">engine already running? open Clipper anyway</a></p>
 </div>
 <script>
   // The Tauri shell spawns the Python engine as a sidecar on 127.0.0.1:8770.
@@ -23,7 +24,8 @@
     for (let i = 0; i < 120; i++) {
       try {
         const r = await fetch('http://127.0.0.1:8770/healthz', {cache: 'no-store'});
-        if (r.ok) { location.href = 'http://127.0.0.1:8770/simple'; return; }
+        // replace (not href) so Back from /simple cannot loop into this loader page
+        if (r.ok) { location.replace('http://127.0.0.1:8770/simple'); return; }
       } catch (e) { /* engine not up yet */ }
       await new Promise(res => setTimeout(res, 1000));
     }

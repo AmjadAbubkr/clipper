@@ -102,6 +102,7 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
       <div class="bar" id="barwrap"><i id="bar"></i></div>
       <div class="status" id="status" aria-live="polite"></div>
       <div class="hint" id="workhint"></div>
+      <div class="hint" id="keephint">heads up: keep Clipper open while this cooks — closing the app window stops the engine, and the job with it.</div>
     </div>
 
     <div class="err" id="err"></div>
@@ -109,7 +110,7 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
 
   <div id="results"></div>
 
-  <p class="foot"><a href="/">advanced studio</a> · <a href="/m">phone view</a> · clipper is free + open-source (AGPL-3.0)</p>
+  <p class="foot"><a href="/" target="_blank" rel="noopener" data-open-view="/">advanced studio</a> · <a href="/m" target="_blank" rel="noopener" data-open-view="/m">phone view</a> · clipper is free + open-source (AGPL-3.0)</p>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -186,6 +187,7 @@ function startWork(){
   $('elapsed').textContent='0:00';
   $('heartbeat').textContent='· last ping 0s ago';
   $('workhint').textContent='';
+  $('keephint').classList.remove('hide');
   $('barwrap').classList.add('indet');
   $('bar').style.width='0%';
   paintSteps(-1);
@@ -199,6 +201,7 @@ function stopWork(ok){
   if(ok){$('bar').style.width='100%';paintSteps(4);}
   else paintSteps(W.step);
   $('workhint').textContent='';
+  $('keephint').classList.add('hide');
   W=null;
 }
 /* Display voice: the engine (app.py) owns the stage strings and stays
@@ -257,31 +260,76 @@ function applyStage(stage,phase,progress){
   $('status').textContent=displayStage(stage);
 }
 
+function pollJob(jobId,btn){
+  const oldLabel=btn?btn.textContent:'cook my clips';
+  if(btn){btn.disabled=true;btn.textContent='cooking…';}
+  const finish=(ok)=>{stopWork(ok);if(btn){btn.disabled=false;btn.textContent=oldLabel;}};
+  const tick=async()=>{
+    try{
+      const s=await api('/make/'+jobId);
+      if(W)W.lastOk=Date.now();
+      (s.clips||[]).forEach(addClip);
+      applyStage(s.stage||'',s.phase,s.progress);
+      if(s.status==='done'){$('status').textContent='done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ your clips are ready — hit download to save them.';finish(true);return;}
+      if(s.status==='error'||s.error){$('err').textContent=s.error||'engine glitched — see the message above, then hit cook my clips again.';finish(false);return;}
+      setTimeout(tick,2500);
+    }catch(e){$('err').textContent=e.message;finish(false);}
+  };
+  tick();
+}
+function showDoneClips(){
+  // Resumed after the job already finished while away: its clips are in #results.
+  $('work').classList.remove('hide');
+  $('pulse').className='pulse done';
+  $('barwrap').classList.remove('indet');$('bar').style.width='100%';paintSteps(4);
+  $('status').textContent='welcome back — your clips finished while you were away ✓ hit download to save them.';
+  $('heartbeat').textContent='';$('elapsed').textContent='';
+  $('workhint').textContent='';$('keephint').classList.add('hide');
+}
+async function resumeLastJob(){
+  // Back on /simple after navigating away or reloading: if the engine still has a
+  // newest /make job, reattach to it instead of pretending nothing is cooking.
+  let a;
+  try{a=await api('/simple/active');}catch(e){return;}
+  if(!a||!a.job)return;
+  (a.clips||[]).forEach(addClip);
+  if(a.status==='done'){showDoneClips();return;}
+  if(a.status==='error'||a.error){$('err').textContent=a.error||'your last run hit an error — hit cook my clips to try again.';return;}
+  startWork();
+  $('status').textContent='welcome back — picking up your clips where they left off…';
+  pollJob(a.job,$('go'));
+}
 $('go').onclick=async()=>{
   const url=$('url').value.trim();
   $('err').textContent='';
   if(!url){$('err').textContent='paste a video link first, bestie — the box is right there.';return;}
-  const btn=$('go');const oldLabel=btn.textContent;
-  btn.disabled=true;btn.textContent='cooking…';
+  const btn=$('go');
   startWork();
-  const finish=(ok)=>{stopWork(ok);btn.disabled=false;btn.textContent=oldLabel;};
   try{
     const r=await api('/make',{url,count:Number($('count').value),language:$('lang').value||undefined,
       layout:'blur',captions:captionsOn,caption_style:captionsOn?$('style').value:'clean',moment_profile:'dialogue'});
-    const tick=async()=>{
-      try{
-        const s=await api('/make/'+r.job);
-        if(W)W.lastOk=Date.now();
-        (s.clips||[]).forEach(addClip);
-        applyStage(s.stage||'',s.phase,s.progress);
-        if(s.status==='done'){$('status').textContent='done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ your clips are ready — hit download to save them.';finish(true);return;}
-        if(s.status==='error'||s.error){$('err').textContent=s.error||'engine glitched — see the message above, then hit cook my clips again.';finish(false);return;}
-        setTimeout(tick,2500);
-      }catch(e){$('err').textContent=e.message;finish(false);}
-    };
-    tick();
-  }catch(e){$('err').textContent=e.message;$('status').textContent='';finish(false);}
+    pollJob(r.job,btn);
+  }catch(e){$('err').textContent=e.message;$('status').textContent='';stopWork(false);btn.disabled=false;btn.textContent='cook my clips';}
 };
 $('url').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
+/* ---- footer links: never strand the app window ----
+   In the Tauri window a plain <a href="/m"> navigates the app itself away and the
+   cooking view vanishes (the job keeps running on the engine, but you would never
+   know). So inside the app window the click goes to the engine's allowlisted
+   /open endpoint, which opens the page in your system browser instead. In a real
+   browser we do nothing and target="_blank" opens a new tab as expected. */
+document.querySelectorAll('[data-open-view]').forEach(a=>{
+  a.addEventListener('click',async e=>{
+    const inApp=('__TAURI_INTERNALS__' in window)||('__TAURI__' in window);
+    if(!inApp)return;
+    e.preventDefault();
+    try{
+      const r=await fetch('/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:a.dataset.openView})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||j.ok===false)window.open(a.href,'_blank');
+    }catch(err){window.open(a.href,'_blank');}
+  });
+});
+resumeLastJob();
 </script>
 </body></html>

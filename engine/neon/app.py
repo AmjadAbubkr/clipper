@@ -86,6 +86,35 @@ def cover_image(id:str):
 @app.get('/simple')
 def simple_page():
  return HTMLResponse((ROOT/'simple.html').read_text(encoding='utf-8'))
+
+# Clipper desktop UX (additive routes only): the Tauri app window must never navigate
+# away from /simple mid-job. Footer links POST here instead and the engine opens the
+# allowlisted page in the system default browser; /simple/active lets a reloaded
+# /simple reattach to the newest /make job. Both are localhost-PC surfaces in practice:
+# the phone gate (phone.py) does not allowlist them for non-local clients.
+import webbrowser
+from fastapi import Request as _ClipperRequest
+OPENABLE_VIEWS={'/','/m','/simple'}
+@app.post('/open')
+def open_view(b:dict,request:_ClipperRequest):
+ path=str(b.get('path') or '')
+ if path not in OPENABLE_VIEWS:raise HTTPException(400,'Unknown view. Choose advanced studio, phone view or Clipper.')
+ port=os.environ.get('NEONCLIPPING_PORT') or (str(request.url.port) if request.url.port else '8770')
+ url=f'http://127.0.0.1:{port}{path}'
+ return {'ok':bool(webbrowser.open(url,new=2)),'url':url}
+@app.get('/simple/active')
+def simple_active():
+ # Newest make-shaped job (start_make saves clips+phase+source); /runtime lists ids
+ # only, and /make/{job} needs the id first. Finished/errored jobs are offered for
+ # an hour after their last state write so a return visit can show its clips, then
+ # /simple goes back to a clean slate (clips stay in /library).
+ for job,row in reversed(list(state.items())):
+  if not isinstance(row,dict) or not isinstance(row.get('clips'),list) or 'phase' not in row:continue
+  try:age=max(0.0,time.time()-(DATA/(job+'.state.json')).stat().st_mtime)
+  except OSError:age=0.0
+  if row.get('status') not in ('running','queued','starting','recording') and age>3600:return {'job':None}
+  return {'job':job,'status':row.get('status'),'stage':row.get('stage') or row.get('message') or '','phase':row.get('phase'),'progress':row.get('progress'),'clips':row.get('clips') or [],'error':row.get('error'),'age_s':round(age)}
+ return {'job':None}
 @app.get('/assets/{name}')
 def assets(name:str):
  if name not in ('app.js','style.css','extras.js','transcripts.js','vision.js','report.js','studio.js','composer.js','composer.css','sidebar.js','library.js','right-bar.js','right-bar.css','editor.js','editor.css','capdraw.js','modes.js','modes.css','campaigns.js','campaigns.css','youtube-feed.js','youtube-feed.css'):raise HTTPException(404)

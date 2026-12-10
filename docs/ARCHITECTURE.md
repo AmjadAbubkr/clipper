@@ -101,7 +101,27 @@ remote remain available for power users, but they are not the front door.
   builds are optional extras in the installer).
 - Desktop shell is not single-instance yet: launching twice opens two
   windows (the second engine exits on the port conflict; its loading page
-  still finds the first engine). Add `tauri-plugin-single-instance` in M3.
+  still finds the first engine). Deferred from the navigation UX fix: it
+  needs the `tauri-plugin-single-instance` crate (a new dependency) plus a
+  rebuild/launch-test cycle, and the consequence is benign. Add in M3.
+- Footer "advanced studio" / "phone view" links on `/simple` do not navigate
+  the app window: inside Tauri they POST to the engine's allowlisted
+  `POST /open` (`/`, `/m`, `/simple` only), which opens the page in the
+  system default browser via stdlib `webbrowser`; in a plain browser the
+  links keep `target="_blank"`. (The Tauri opener plugin was rejected for
+  this: engine-served pages have no Tauri JS bridge without
+  `withGlobalTauri`, plus new Rust/npm dependencies.) `/m` and `/` link
+  back to `/simple`, and `/simple` reattaches to the newest `/make` job on
+  load via `GET /simple/active` (running jobs resume polling; jobs that
+  finished within the last hour render their clips).
+- Closing the app window mid-job still stops the engine with no warning
+  dialog (a real close-request confirm needs a dialog plugin + an engine
+  state probe from Rust; deferred). `/simple` shows a "keep Clipper open
+  while this cooks" hint in its working-status area meanwhile.
+- External links inside the upstream advanced studio (`index.html`:
+  GitHub/Instagram/donate targets, already `target="_blank"`) are not
+  rewritten (upstream file, inventory only); their behaviour inside the
+  Tauri webview is unverified.
 - Engine serves CORS for local origins only (`tauri://localhost`,
   localhost) so the desktop loading page can poll `/healthz` from the
   webview; do not widen this to `*` (the engine binds beyond localhost in

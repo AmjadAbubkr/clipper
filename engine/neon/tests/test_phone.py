@@ -44,6 +44,12 @@ class PhoneGate(unittest.TestCase):
         for p in PHONE_ROUTES + ('/media/abc', '/make/abc'):
             self.assertEqual(self.phone.get(p).status_code, 401, p)
 
+    def test_phone_page_links_back_to_the_simple_view(self):
+        r = self.pc.get('/m')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('back to Clipper', r.text)
+        self.assertIn('href="/simple"', r.text)
+
     def test_wrong_pin_then_lockout_then_right_pin_works_for_another_phone(self):
         from fastapi.testclient import TestClient
         other = TestClient(self.A.app, client=('192.168.1.99', 40010))
