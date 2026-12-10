@@ -776,13 +776,14 @@ def start_make(b, previous=None):
      # local speech model: only when you ask for Accurate / Best, or the video has no YouTube captions (local files, Twitch)
      save(job,{'stage':f'Accurate captions {i+1}/{len(found)}'})
      body['words']=transcribe(DATA/(sid2+'.mp4'),start,end,DATA,(lambda m,i=i:save(job,{'stage':f'Accurate captions {i+1}/{len(found)} · {m}'})),lang,(large_v3() if acc=='best' else None),style=style)['words']
+     save(job,{'caption_source':'Local speech model (per clip)'})
     else:
      ws=c['words']       # YouTube's own captions: better than a local model on game audio, and no waiting
      if lang=='hinglish':
       ws=collapse_repeats([dict(w,text=ascii_fold(to_hinglish(w['text'])).strip()) for w in ws if str(w.get('text','')).strip()])
       ws=[w for w in ws if w['text']]
      body['words']=ws
-     save(job,{'caption_source':'YouTube captions' if url else ('Saved full-source transcript' if full_words else 'Local speech model (per clip)')})
+     save(job,{'caption_source':('YouTube captions' if (url and yt_words) else ('Saved full-source transcript' if full_words else 'Local speech model (scout)'))})
     body['words']=subtitles.clean_words(body.get('words'),end-start)
     if (b.get('ai_caption_fix') is True or (flags['caption_fix'] and b.get('ai_caption_fix') is not False)) and language!='hi' and body['words'] and not any(DEVA_RX.search(str(w.get('text',''))) for w in body['words']):
      import capfix      # 1A: AI fixes spelling, numbers, names and punctuation word by word (timings kept); skipped when no AI model is set up
