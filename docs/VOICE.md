@@ -93,6 +93,8 @@ its own `displayStage`, mirror this table.
 | simple | `Done in 1:23 ✓ — tap Download MP4 to save.` | `done in 1:23 ✓ your clips are ready — hit download to save them.` |
 | simple | `Something went wrong on the engine.` | `engine glitched — see the message above, then hit cook my clips again.` |
 | simple | `Score 87 · …` / `↓ Download MP4` / `↓ SRT` | `score 87 · …` / `↓ download mp4` / `↓ srt captions` |
+| simple (history tab) | — (new) | tabs `make clips` / `history`; empty state `nothing here yet — cook your first clip, bestie.`; search miss `no clips match that search — try another word.` |
+| simple (history actions) | — (new) | `play` / `↓ download mp4` / `↓ srt captions` / `↓ ass captions` / `copy file` / `send / show in folder` / `rename` / `delete`; toasts `copied ✓ paste it into explorer, whatsapp or telegram.` / `folder opened with your clip picked out ✓ right-click it → send to / share.` / `renamed ✓` / `deleted ✓ gone.` |
 | simple | `Advanced studio · Phone view · Clipper is free & open-source (AGPL-3.0)` | `advanced studio · phone view · clipper is free + open-source (AGPL-3.0)` |
 | desktop loader | `Starting the Clipper engine…` | `warming up the engine… hold tight` |
 | desktop loader | `The engine did not start. Start it manually (…), then reopen Clipper.` | `engine didn't start — start it manually (…), then reopen Clipper.` |

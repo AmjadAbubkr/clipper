@@ -39,7 +39,7 @@ app=FastAPI(lifespan=lifespan)
 # before handing the window to /simple; without CORS the browser blocks that fetch and the
 # spinner never ends even though the engine is up. Local origins only.
 from fastapi.middleware.cors import CORSMiddleware
-app.add_middleware(CORSMiddleware,allow_origin_regex=r'^(tauri://localhost|https?://(tauri\.localhost|localhost|127\.0\.0\.1)(:\d+)?)$',allow_methods=['GET','POST'],allow_headers=['Content-Type'])
+app.add_middleware(CORSMiddleware,allow_origin_regex=r'^(tauri://localhost|https?://(tauri\.localhost|localhost|127\.0\.0\.1)(:\d+)?)$',allow_methods=['GET','POST','DELETE'],allow_headers=['Content-Type'])
 state={}
 import watchdog;watchdog.start(state,report.log_error)      # flags a job that has not moved for 15 minutes and logs where it waits
 def probe(p):
@@ -140,9 +140,80 @@ def library():
       import learn;wt_=st_.get('weights_used') if isinstance(st_.get('weights_used'),dict) else learn.DEFAULT
       sc_=min(99,round(100*learn.score(st_['features'],{k:float(wt_.get(k,learn.DEFAULT[k])) for k in learn.FEATURES})))
      except Exception:sc_=None
-    records.append({'score':sc_,'score_parts':st_.get('viral_parts') or {},'id':f.stem,'title':j.get('settings',{}).get('title') or 'NeonClipping clip','created':f.stat().st_mtime,'meta':result.get('meta',{}),'settings':j.get('settings',{}),'srt':bool(result.get('srt')) and (DATA/(f.stem+'.srt')).exists(),**app.reedit_metadata(f.stem,j,groups)})
+    records.append({'score':sc_,'score_parts':st_.get('viral_parts') or {},'id':f.stem,'title':j.get('settings',{}).get('title') or 'NeonClipping clip','created':f.stat().st_mtime,'meta':result.get('meta',{}),'settings':j.get('settings',{}),'srt':bool(result.get('srt')) and (DATA/(f.stem+'.srt')).exists(),'ass':(DATA/(f.stem+'.ass')).exists(),'vtt':(DATA/(f.stem+'.vtt')).exists(),**app.reedit_metadata(f.stem,j,groups)})
   except (ValueError,OSError):pass
  return sorted(records,key=lambda j:j['created'],reverse=True)
+
+# ---- History tab (/simple): manage the finished clips /library already lists. ----
+# PC-only surface: /history is not in phone.py ALLOW, so the phone gate refuses
+# these routes for non-local clients even with the PIN. Ids follow the same rule
+# as /media and /text (alnum only); every resolved path must sit directly in DATA.
+HISTORY_EXTS=('.mp4','.json','.ass','.srt','.vtt','.cover.jpg')
+def _history_file(id,ext):
+ if not isinstance(id,str) or not id.isalnum() or len(id)>128:return None
+ p=(DATA/(id+ext)).resolve()
+ return p if p.parent==DATA else None
+def _history_mp4(id):
+ p=_history_file(id,'.mp4')
+ if p is None or not p.is_file():raise HTTPException(404,'Clip not found.')
+ return p
+def _history_copy_file(path):
+ """Copy the file itself to the Windows clipboard, so it can be pasted into Explorer,
+ WhatsApp or Telegram. The path never enters the command string: it travels in the
+ process environment, so spaces or quotes in DATA cannot break or inject into it."""
+ if sys.platform!='win32':return False
+ env=dict(os.environ);env['NEONCLIPPING_COPY_PATH']=str(path)
+ try:r=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command','Set-Clipboard -Path $env:NEONCLIPPING_COPY_PATH'],capture_output=True,text=True,env=env,timeout=20)
+ except (OSError,subprocess.SubprocessError):return False
+ return r.returncode==0
+def _history_open_folder(path):
+ """Open Explorer with the clip selected, ready to right-click -> Send to / share."""
+ if sys.platform!='win32':return False
+ try:subprocess.Popen(['explorer.exe','/select,'+str(path)])
+ except OSError:return False
+ return True
+@app.post('/history/{id}/copy')
+def history_copy(id:str):
+ p=_history_mp4(id)
+ if _history_copy_file(p):return {'ok':True,'copied':'file'}
+ return {'ok':True,'copied':'path','path':str(p)}   # the page copies this path text instead (navigator.clipboard)
+@app.post('/history/{id}/open')
+def history_open(id:str):
+ p=_history_mp4(id)
+ if not _history_open_folder(p):raise HTTPException(500,'The folder could not be opened. The file is at '+str(p))
+ return {'ok':True}
+@app.post('/history/{id}/rename')
+def history_rename(id:str,b:dict):
+ _history_mp4(id)
+ p=_history_file(id,'.json')
+ if p is None or not p.is_file():raise HTTPException(404,'Clip not found.')
+ title=b.get('title')
+ if not isinstance(title,str):raise HTTPException(400,'Give the clip a title.')
+ title=' '.join(title.split())
+ if not title:raise HTTPException(400,'The title cannot be empty.')
+ if len(title)>120:raise HTTPException(400,'Keep the title to 120 characters or less.')
+ try:record=json.loads(p.read_text(encoding='utf-8'))
+ except (OSError,ValueError):raise HTTPException(500,'This clip record could not be read, so it was not renamed.')
+ if not isinstance(record,dict):raise HTTPException(500,'This clip record could not be read, so it was not renamed.')
+ settings=record.get('settings')
+ if not isinstance(settings,dict):settings={};record['settings']=settings
+ settings['title']=title
+ tmp=p.with_name(id+'.json.tmp')   # write-then-replace: the record is never half-written
+ try:
+  tmp.write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(p)
+ except OSError:raise HTTPException(500,'The new title could not be saved.')
+ cover=_history_file(id,'.cover.jpg')   # the cached cover draws the old title; rebuild it next time
+ if cover is not None:cover.unlink(missing_ok=True)
+ return {'ok':True,'id':id,'title':title}
+@app.delete('/history/{id}')
+def history_delete(id:str):
+ _history_mp4(id)
+ removed=[]
+ for ext in HISTORY_EXTS:
+  p=_history_file(id,ext)
+  if p is not None and p.is_file():p.unlink();removed.append(p.name)
+ state.pop(id,None)
+ return {'ok':True,'id':id,'removed':removed}
 
 def source_range(b):
  id=str(b.get('id',''))
