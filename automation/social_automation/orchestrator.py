@@ -44,12 +44,13 @@ def _safe_component(value: str) -> str:
 def _doctor() -> int:
     """Print one safe PASS/FAIL line for each local workflow prerequisite."""
     checks: list[tuple[str, bool]] = []
+    warns: list[str] = []
     ffmpeg = _shutil.which("ffmpeg")
     ffprobe = _shutil.which("ffprobe")
     checks.extend((("ffmpeg present", bool(ffmpeg)), ("ffprobe present", bool(ffprobe))))
     build = subprocess.run([ffmpeg, "-buildconf"], capture_output=True, text=True, errors="replace") if ffmpeg else None
     checks.append(("FFmpeg libass + harfbuzz", bool(build and "--enable-libass" in build.stdout and "--enable-libharfbuzz" in build.stdout)))
-    checks.append(("Amiri Quran font present", (PROJECT_DIR / "assets/fonts/AmiriQuran-Regular.ttf").is_file()))
+    checks.append(("Amiri Quran font present", (PROJECT_DIR / "engine/neon/fonts/AmiriQuran-Regular.ttf").is_file()))
     ytdlp_present = bool(_shutil.which("yt-dlp"))
     if not ytdlp_present:
         ytdlp_present = subprocess.run([sys.executable, "-m", "yt_dlp", "--version"],
@@ -91,10 +92,14 @@ def _doctor() -> int:
                     break
         else:
             versions_ok = False
-    checks.append(("Remotion packages pinned to matching versions (versions command)", versions_ok))
-    chrome_cache = PROJECT_DIR / "tools/captions_remotion/node_modules/.remotion"
-    checks.append(("Remotion headless Chrome downloaded", chrome_cache.is_dir()
-                   and any(chrome_cache.rglob("chrome-headless-shell.exe"))))
+    if package_json.is_file():
+        checks.append(("Remotion packages pinned to matching versions (versions command)", versions_ok))
+        chrome_cache = PROJECT_DIR / "tools/captions_remotion/node_modules/.remotion"
+        checks.append(("Remotion headless Chrome downloaded", chrome_cache.is_dir()
+                       and any(chrome_cache.rglob("chrome-headless-shell.exe"))))
+    else:
+        warns.append("Remotion caption engine not shipped in Clipper (tools/captions_remotion missing): "
+                     "--caption-engine remotion unavailable; the ass caption engine is unaffected")
     from .secrets_win import get_secret
     checks.append(("GEMINI_API_KEY present", bool(get_secret("GEMINI_API_KEY") or get_secret("API_GEMINI_API_KEY"))))
     checks.append(("GROQ_API_KEY present (optional)", True))
@@ -111,6 +116,8 @@ def _doctor() -> int:
         sdk_present = False
     print(f"{'PASS' if sdk_present else 'WARN'} google-genai SDK "
           f"({'present' if sdk_present else 'missing: caption copy generation needs the AutoClip Python'})")
+    for w in warns:
+        print(f"WARN {w}")
     for label, passed in checks:
         print(f"{'PASS' if passed else 'FAIL'} {label}")
     return 0 if all(passed for _, passed in checks) else 1
