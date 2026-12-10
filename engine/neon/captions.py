@@ -94,6 +94,27 @@ def _turbo_spec():
 
 LOCK=threading.Lock()
 
+RTL_LANGS={'ar','fa','he','ur','ps','sd','ug','dv'}   # scripts write() forces to one clean full line (see _is_rtl)
+
+def word_timestamps_for(style=None,language=None):
+    """DTW word times (word_timestamps=True) cost ~half the transcription CPU on this machine.
+    Clean full-line captions (style 'clean', or an RTL language whose rendering write() forces clean)
+    only need each word inside its segment window, so they take False and times are spread
+    proportionally inside the segment. Per-word highlight styles on LTR keep True."""
+    if style=='clean':return False
+    lang=str(language or '').lower().replace('_','-').split('-')[0]
+    return lang not in RTL_LANGS
+
+def _spread_words(text,start,end):
+    """Tokens of a segment with times spread by letter count over [start,end] (same scheme as subtitles.words_from)."""
+    tokens=str(text or '').split();total=sum(len(t)+1 for t in tokens)
+    if not tokens or not total:return []
+    pos=float(start);span=float(end)-float(start);out=[]
+    for tok in tokens:
+        w=span*(len(tok)+1)/total
+        out.append({'start':pos,'end':pos+w,'text':tok});pos+=w
+    return out
+
 def _load_audio(path):
     """16 kHz mono WAV written by ffmpeg -> float32 numbers, so faster-whisper never has to open the file with PyAV."""
     import wave, numpy as np
@@ -102,14 +123,16 @@ def _load_audio(path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(source,start,end,data,report=lambda message:None,language=None,model=None):
+def transcribe(source,start,end,data,report=lambda message:None,language=None,model=None,style=None,word_timestamps=None):
     report('Loading local speech model (first use may download it)')
     from faster_whisper import WhisperModel
     spec=model or os.environ.get('FACECAM_ASR_MODEL','') or (_best_hindi() if language in ('hi','hinglish') else '')
     if not spec:
         spec=_turbo_spec()
+    # Explicit word_timestamps wins (e.g. censoring needs accurate times); else clean/RTL style or RTL language skips DTW.
+    use_wt=word_timestamps_for(style,language) if word_timestamps is None else bool(word_timestamps)
     model_tag=Path(spec).name[:14]
-    key=f'{source.stem}-{start:.2f}-{end:.2f}-{language or "auto"}-{model_tag}-v3'
+    key=f'{source.stem}-{start:.2f}-{end:.2f}-{language or "auto"}-{model_tag}-v3{"" if use_wt else "-nowt"}'
     cached=data/(key+'.words.json')
     if cached.exists():return json.loads(cached.read_text(encoding='utf-8'))
     with LOCK:
@@ -122,16 +145,19 @@ def transcribe(source,start,end,data,report=lambda message:None,language=None,mo
             report('Transcribing selected clip locally')
             # 'hinglish' = Hindi speech written in Roman letters (a Roman-script prompt steers Whisper to it)
             prompt=DEVA_PROMPT if language in ('hi','hinglish') else None
-            segments,info=MODEL.transcribe(_load_audio(audio),beam_size=5,language=('hi' if language=='hinglish' else language) or None,initial_prompt=prompt,word_timestamps=True,vad_filter=True,condition_on_previous_text=False)
+            segments,info=MODEL.transcribe(_load_audio(audio),beam_size=5,language=('hi' if language=='hinglish' else language) or None,initial_prompt=prompt,word_timestamps=use_wt,vad_filter=True,condition_on_previous_text=False)
             words=[]
             for segment in segments:
                 report(f'speech {int(segment.end)}/{int(end-start)} s')
-                for w in segment.words or []:
-                    text=w.word.strip()
+                # DTW word times when available; otherwise spread the segment's words over its window
+                # (clean/RTL trade-off: group display windows stay segment-accurate, intra-segment drift is accepted).
+                raw=[(w.start,w.end,w.word) for w in segment.words] if (use_wt and getattr(segment,'words',None)) else [(w['start'],w['end'],w['text']) for w in _spread_words(getattr(segment,'text',''),segment.start,segment.end)]
+                for ws,we,wtext in raw:
+                    text=str(wtext).strip()
                     if language=='hinglish':text=ascii_fold(to_hinglish(text)).strip()
-                    if text and w.end>w.start:words.append({'start':round(max(0,w.start),3),'end':round(min(end-start,w.end),3),'text':text})
+                    if text and we>ws:words.append({'start':round(max(0,ws),3),'end':round(min(end-start,we),3),'text':text})
             words=collapse_repeats(words)
-            result={'words':words,'language':info.language,'duration':end-start,'model':model_tag}
+            result={'words':words,'language':info.language,'duration':end-start,'model':model_tag,'word_timestamps':use_wt}
             cached.write_text(json.dumps(result,ensure_ascii=False),encoding='utf-8');return result
         finally:audio.unlink(missing_ok=True)
 
