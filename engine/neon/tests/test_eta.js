@@ -90,9 +90,8 @@ for (let i = 1; i < seen3.length; i++) maxRise3 = Math.max(maxRise3, seen3[i].et
 ok(maxRise3 <= 12, 'calibrated ETA is monotonic-ish (max rise ' + Math.round(maxRise3) + 's)');
 
 // --- scenario 3b: prior only — no speech sample ever arrives (live shape) ---
-// Truth (measured on this machine): 25 audio-s clip, Preparing t0,
-// "Transcribing selected clip locally" t28-101 with zero speech reports,
-// Exporting t103, done t121. Prior: 18+10 first-clip + 25*3.9 = 125.5s total.
+// Truth (DTW-off costs): 25 audio-s clip, Preparing t0, silent transcription
+// to ~t65, Exporting t78, done ~t88. Prior: 18+10 first-clip + 25*2.4 = 88s.
 const q3b = drive([
   [0, 'Preparing clip 1/1', 0, 0, 0.6, 25, 0],
   [15, 'Accurate captions 1/1 · Loading local speech model (first use may download it)', 0, 0, 0.6, 25],
@@ -103,8 +102,8 @@ const q3b = drive([
 ]);
 finiteClamped(q3b, 'prior-only scenario');
 ok(at(q3b, 30).eta != null, 'prior gives an ETA during silent transcription (t30)');
-approx(at(q3b, 30).eta, 91, 0.25, 'prior ETA at t30 (true remaining ~91)');
-approx(at(q3b, 60).eta, 61, 0.35, 'prior ETA at t60 (true remaining ~61)');
+approx(at(q3b, 30).eta, 58, 0.25, 'prior ETA at t30 (true remaining ~58)');
+approx(at(q3b, 60).eta, 28, 0.35, 'prior ETA at t60 (true remaining ~28)');
 
 // --- scenario 4: smoothing damps a sudden rate drop ---
 {

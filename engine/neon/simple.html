@@ -213,8 +213,8 @@ function paintSteps(cur){
    (faster-whisper only reports per long segment, often once per clip).
    Bases, blended, strongest last:
    - prior: planned audio seconds × measured cost per audio-second
-     (audit: DTW transcription 217 CPU-s/30s ≈ 3.0 wall-s/audio-s at ~2
-     threads, export ≈0.9, plus flat overhead) minus time already in clip;
+     (audit: transcription with DTW off 110 CPU-s/30s ≈ 1.5 wall-s/audio-s
+     at ~2 threads, export ≈0.9, plus flat overhead) minus time in clip;
    - speech rate: Δ(speech a)/Δwall, or a single sample a/elapsed since the
      Accurate-captions stage began, → remaining transcription + export tail;
    - per-clip calibration: measured wall-per-audio-second (median) from
@@ -288,7 +288,7 @@ function etaRawSec(st,now){
   let prior=null;
   if(st.curClip!=null&&st.curAudioSec>0){
     const firstBonus=(st.doneCount===0&&st.curClip===1)?10:0;
-    prior=Math.max(2,18+firstBonus+st.curAudioSec*3.9-inCur)+(8+bAvg*3.9)*after;
+    prior=Math.max(2,18+firstBonus+st.curAudioSec*2.4-inCur)+(8+bAvg*2.4)*after;
   }
   let v=null;
   if(cal!=null&&(sp!=null||prior!=null))v=0.7*cal+0.3*(sp!=null?sp:prior);
