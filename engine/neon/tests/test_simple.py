@@ -12,7 +12,7 @@ class SimplePage(unittest.TestCase):
     def test_simple_page_serves_the_one_card_ui(self):
         r = self.c.get("/simple")
         self.assertEqual(r.status_code, 200)
-        for needle in ('id="url"', 'id="cap-on"', 'id="cap-off"', 'id="style"', 'id="lang"', "Make clips"):
+        for needle in ('id="url"', 'id="cap-on"', 'id="cap-off"', 'id="style"', 'id="lang"', "cook my clips", "displayStage"):
             self.assertIn(needle, r.text)
 
     def test_simple_page_offers_the_arabic_safe_clean_style_first(self):

@@ -52,40 +52,40 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
 </style></head>
 <body><div class="wrap">
   <h1>Clip<b>per</b></h1>
-  <p class="sub">Paste a link. Get vertical clips — with captions if you want them.</p>
+  <p class="sub">drop a link. get vertical clips. captions if you want 'em.</p>
 
   <div class="card">
-    <label class="f" for="url">Video link</label>
+    <label class="f" for="url">video link</label>
     <input id="url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <label class="f">Captions</label>
+    <label class="f">captions — on or off, your call</label>
     <div class="seg" id="cap-seg">
-      <button type="button" id="cap-on" class="on">On</button>
-      <button type="button" id="cap-off">Off</button>
+      <button type="button" id="cap-on" class="on">on</button>
+      <button type="button" id="cap-off">off</button>
     </div>
     <div class="row">
       <div>
-        <label class="f" for="style">Caption style</label>
+        <label class="f" for="style">caption style</label>
         <select id="style">
-          <option value="clean" selected>Clean — best for Arabic</option>
-          <option value="karaoke">Karaoke highlight</option>
-          <option value="hormozi">Hormozi bold</option>
-          <option value="bold">Bold</option>
-          <option value="boxed">Boxed</option>
-          <option value="tiktok">TikTok</option>
+          <option value="clean" selected>clean — best for arabic (no scrambled words)</option>
+          <option value="karaoke">karaoke highlight</option>
+          <option value="hormozi">hormozi bold</option>
+          <option value="bold">bold</option>
+          <option value="boxed">boxed</option>
+          <option value="tiktok">tiktok</option>
         </select>
       </div>
       <div>
-        <label class="f" for="lang">Language</label>
+        <label class="f" for="lang">language</label>
         <select id="lang">
           <option value="ar" selected>العربية</option>
-          <option value="">Auto-detect</option>
-          <option value="en">English</option>
+          <option value="">auto-detect</option>
+          <option value="en">english</option>
         </select>
       </div>
     </div>
-    <label class="f" for="count">Clips to make</label>
+    <label class="f" for="count">how many clips?</label>
     <select id="count"><option>1</option><option selected>3</option><option>5</option></select>
-    <button class="main" id="go">⚡ Make clips</button>
+    <button class="main" id="go">cook my clips</button>
 
     <div id="work" class="hide">
       <div class="workhead">
@@ -94,10 +94,10 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
         <span id="heartbeat"></span>
       </div>
       <ol class="steps" id="steps">
-        <li>Downloading your video</li>
-        <li>Finding the best moments</li>
-        <li>Preparing your clips</li>
-        <li>Rendering your clips</li>
+        <li>grabbing your video</li>
+        <li>hunting the best moments</li>
+        <li>prepping your clips</li>
+        <li>rendering your clips</li>
       </ol>
       <div class="bar" id="barwrap"><i id="bar"></i></div>
       <div class="status" id="status" aria-live="polite"></div>
@@ -109,7 +109,7 @@ ol.steps li.done::before{content:'✓';font-size:12px;line-height:15px;text-alig
 
   <div id="results"></div>
 
-  <p class="foot"><a href="/">Advanced studio</a> · <a href="/m">Phone view</a> · Clipper is free &amp; open-source (AGPL-3.0)</p>
+  <p class="foot"><a href="/">advanced studio</a> · <a href="/m">phone view</a> · clipper is free + open-source (AGPL-3.0)</p>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -126,12 +126,12 @@ const shown=new Set();
 function addClip(c){
   if(!c.file||shown.has(c.file))return;shown.add(c.file);
   const d=document.createElement('div');d.className='card clip';
-  const meta=[c.score?'Score '+c.score+' · ':'',c.reason||''].join('');
+  const meta=[c.score?'score '+c.score+' · ':'',c.reason||''].join('');
   d.innerHTML='<video controls preload="metadata" playsinline src="/media/'+c.file+'"></video>'
     +'<div class="ttl"></div><div class="meta"></div>'
-    +'<div class="acts"><a class="primary" href="/media/'+c.file+'" download>↓ Download MP4</a>'
-    +(captionsOn?'<a href="/text/'+c.file+'/srt" download>↓ SRT</a>':'')+'</div>';
-  d.querySelector('.ttl').textContent=c.title||'Clip';
+    +'<div class="acts"><a class="primary" href="/media/'+c.file+'" download>↓ download mp4</a>'
+    +(captionsOn?'<a href="/text/'+c.file+'/srt" download>↓ srt captions</a>':'')+'</div>';
+  d.querySelector('.ttl').textContent=c.title||'your clip';
   d.querySelector('.meta').textContent=meta;
   $('results').prepend(d);
 }
@@ -174,9 +174,9 @@ function tickUi(){
   if(!W)return;
   const now=Date.now();
   $('elapsed').textContent=fmtT((now-W.t0)/1000);
-  $('heartbeat').textContent='· updated '+Math.max(0,Math.round((now-W.lastOk)/1000))+'s ago';
+  $('heartbeat').textContent='· last ping '+Math.max(0,Math.round((now-W.lastOk)/1000))+'s ago';
   $('workhint').textContent=(now-W.lastStageAt>=45000)
-    ? 'Still working — this step can take a few minutes on long videos. This page updates itself; a quiet step is not a stuck one.'
+    ? 'still cooking — this step can take a few minutes on long videos. no need to refresh; quiet does not mean stuck.'
     : '';
 }
 function startWork(){
@@ -184,7 +184,7 @@ function startWork(){
   $('work').classList.remove('hide');
   $('pulse').className='pulse';
   $('elapsed').textContent='0:00';
-  $('heartbeat').textContent='· updated 0s ago';
+  $('heartbeat').textContent='· last ping 0s ago';
   $('workhint').textContent='';
   $('barwrap').classList.add('indet');
   $('bar').style.width='0%';
@@ -200,6 +200,40 @@ function stopWork(ok){
   else paintSteps(W.step);
   $('workhint').textContent='';
   W=null;
+}
+/* Display voice: the engine (app.py) owns the stage strings and stays
+   untouched — logs and other surfaces still read its wording. We translate
+   here for humans: substring-match a known stage to a Gen Z label, keep the
+   clip / speech counters, and fall back to the raw stage so nothing
+   important (errors, "no moments matched…") is ever hidden. See docs/VOICE.md. */
+function displayStage(stage){
+  const t=(stage||'').toLowerCase();
+  const n=/(\d+)\s*\/\s*(\d+)/.exec(t);
+  const cnt=n?(' '+n[1]+'/'+n[2]):'';
+  const sp=/speech\s*(\d+)\s*\/\s*(\d+)\s*s/i.exec(stage||'');
+  if(sp)return 'adding captions…'+cnt+' · speech '+sp[1]+'/'+sp[2]+'s';
+  if(/accurate captions/.test(t))return 'adding your captions…'+cnt;
+  if(/fixing caption/.test(t))return 'fixing caption spelling…'+cnt;
+  if(/exporting clip/.test(t))return 'exporting your clip…'+cnt+' — almost there';
+  if(/rendered\s*\d/.test(t))return 'clip rendered ✓'+cnt;
+  if(/preparing clip/.test(t))return 'prepping your clip…'+cnt;
+  if(/writing opening/.test(t))return 'writing the opening hook…'+cnt;
+  if(/facecam/.test(t))return 'checking the facecam…'+cnt;
+  if(/skipped clip/.test(t))return 'skipped a frozen clip — next one up'+cnt;
+  if(/reviewing finalists/.test(t))return 'picking the best moments…';
+  if(/fetching only/.test(t))return 'grabbing just the good parts…';
+  if(/downloading audio/.test(t))return 'downloading the audio…';
+  if(/downloading/.test(t))return 'grabbing your video…';
+  if(/checking action/.test(t))return 'checking what is popping on screen…';
+  if(/finding moments in audio/.test(t)){const w=/working\s*(\d+)s/.exec(t);return 'hunting for the best moments…'+(w?(' '+w[1]+'s in'):'');}
+  if(/finding moments/.test(t))return 'hunting for the best moments…';
+  if(/reading the stream chat/.test(t))return 'peeking at stream chat…';
+  if(/reading video info/.test(t))return 'reading your video…';
+  if(/resuming saved/.test(t))return 'picking up where we left off…';
+  if(/rendering clips/.test(t))return 'rendering your clips…';
+  if(/clips ready/.test(t))return 'your clips are ready ✓';
+  if(/starting/.test(t))return 'warming up… hold tight';
+  return stage||'cooking…';
 }
 function applyStage(stage,phase,progress){
   if(!W)return;
@@ -220,15 +254,15 @@ function applyStage(stage,phase,progress){
     $('barwrap').classList.add('indet');
     $('bar').style.width=(W.step/4*100)+'%';
   }
-  $('status').textContent=stage||'Working…';
+  $('status').textContent=displayStage(stage);
 }
 
 $('go').onclick=async()=>{
   const url=$('url').value.trim();
   $('err').textContent='';
-  if(!url){$('err').textContent='Paste a video link first.';return;}
+  if(!url){$('err').textContent='paste a video link first, bestie — the box is right there.';return;}
   const btn=$('go');const oldLabel=btn.textContent;
-  btn.disabled=true;btn.textContent='Working…';
+  btn.disabled=true;btn.textContent='cooking…';
   startWork();
   const finish=(ok)=>{stopWork(ok);btn.disabled=false;btn.textContent=oldLabel;};
   try{
@@ -240,8 +274,8 @@ $('go').onclick=async()=>{
         if(W)W.lastOk=Date.now();
         (s.clips||[]).forEach(addClip);
         applyStage(s.stage||'',s.phase,s.progress);
-        if(s.status==='done'){$('status').textContent='Done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ — tap Download MP4 to save.';finish(true);return;}
-        if(s.status==='error'||s.error){$('err').textContent=s.error||'Something went wrong on the engine.';finish(false);return;}
+        if(s.status==='done'){$('status').textContent='done in '+fmtT((Date.now()-W.t0)/1000)+' ✓ your clips are ready — hit download to save them.';finish(true);return;}
+        if(s.status==='error'||s.error){$('err').textContent=s.error||'engine glitched — see the message above, then hit cook my clips again.';finish(false);return;}
         setTimeout(tick,2500);
       }catch(e){$('err').textContent=e.message;finish(false);}
     };

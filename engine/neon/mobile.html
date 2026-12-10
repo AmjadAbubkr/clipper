@@ -47,14 +47,14 @@ button:disabled{opacity:.45}.row{display:flex;gap:8px}.row>*{flex:1}
   </div>
 
   <div class="card">
-    <b>🎬 Make clips from a link</b>
-    <label class="f">YouTube / Twitch / Kick link (the PC finds moments, transcribes and renders)</label>
+    <b>🎬 cook clips from a link</b>
+    <label class="f">youtube / twitch / kick link — your pc finds the moments + cooks the clips</label>
     <input id="make-url" type="text" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocapitalize="off" autocorrect="off">
     <div class="row" style="margin-top:10px">
-      <div><label class="f">Language</label><select id="make-lang"><option value="ar">العربية — clean captions</option><option value="">Auto</option><option value="en">English</option></select></div>
-      <div><label class="f">Clips</label><select id="make-count"><option>1</option><option selected>3</option><option>5</option></select></div>
+      <div><label class="f">language</label><select id="make-lang"><option value="ar">العربية — clean captions</option><option value="">auto</option><option value="en">english</option></select></div>
+      <div><label class="f">clips</label><select id="make-count"><option>1</option><option selected>3</option><option>5</option></select></div>
     </div>
-    <div style="margin-top:12px"><button class="main" id="make-go">⚡ Make clips on the PC</button></div>
+    <div style="margin-top:12px"><button class="main" id="make-go">cook clips on the pc</button></div>
     <div class="muted" id="make-status" style="margin-top:8px"></div>
     <div class="err" id="make-err"></div>
   </div>
@@ -117,17 +117,17 @@ function addClip(c){
 function attach(id){liveId=id;shown=new Set();shownFiles=new Set();$('clips').replaceChildren();$('none').classList.remove('hide');clearInterval(timer);timer=setInterval(poll,2000);poll();}
 $('make-go').onclick=async()=>{
   const url=$('make-url').value.trim();$('make-err').textContent='';
-  if(!url){$('make-err').textContent='Paste a video link first.';return;}
-  const btn=$('make-go');btn.disabled=true;$('make-status').textContent='Starting on the PC… keep this page open.';
+  if(!url){$('make-err').textContent='paste a video link first, bestie.';return;}
+  const btn=$('make-go');btn.disabled=true;$('make-status').textContent='starting on your pc… keep this page open, it is doing the heavy lifting.';
   try{
     const r=await api('/make',{url,count:Number($('make-count').value),language:$('make-lang').value||undefined,layout:'blur',caption_style:'clean',moment_profile:'dialogue'});
     const tick=async()=>{
       try{
         const s=await api('/make/'+r.job);
         (s.clips||[]).forEach(c=>{if(c.file)addClip(c);});
-        $('make-status').textContent=(s.stage||s.status||'Working')+(s.progress!=null?' · '+Math.round(s.progress*100)+'%':'')+' — the PC is working…';
-        if(s.status==='done'){$('make-status').textContent='Done ✓ clips are below — tap ↓ Save to keep them on this phone.';btn.disabled=false;return;}
-        if(s.status==='error'||s.error){$('make-err').textContent=s.error||'The PC reported an error.';btn.disabled=false;return;}
+        $('make-status').textContent=(s.stage||s.status||'cooking')+(s.progress!=null?' · '+Math.round(s.progress*100)+'%':'')+' — your pc is cooking…';
+        if(s.status==='done'){$('make-status').textContent='done ✓ clips are below — tap ↓ save to keep them on this phone.';btn.disabled=false;return;}
+        if(s.status==='error'||s.error){$('make-err').textContent=s.error||'your pc hit an error — see above, then retry.';btn.disabled=false;return;}
         setTimeout(tick,6000);
       }catch(e){$('make-err').textContent=e.message;btn.disabled=false;}
     };

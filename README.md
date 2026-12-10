@@ -1,12 +1,12 @@
 # Clipper
 
-**Paste a link. Get vertical clips.** Captions on or off, your style — clipping starts immediately. Free, local, open-source (AGPL-3.0).
+**drop a link. get vertical clips.** captions on or off, your style — clipping starts right away, no cap. free, local, open-source (AGPL-3.0).
 
-Clipper finds the best moments in a long video (YouTube / Twitch / Kick link or a local MP4), transcribes speech locally, and renders ready-to-post 9:16 clips with burned-in captions. Arabic is a first-class citizen: Arabic captions render as clean full lines in a readable font (no scrambled word order).
+clipper hunts down the best moments in a long video (youtube / twitch / kick link or a local mp4), transcribes speech on your machine, and renders ready-to-post 9:16 clips with burned-in captions. arabic is a first-class citizen here: arabic captions render as clean full lines in a readable font — no scrambled word order, fr.
 
-## Quick start (Windows, engine today)
+## quick start (windows, engine today)
 
-You need: **Python 3.10–3.13** (3.14+ is not supported yet — some packages have no wheels), **FFmpeg** on PATH, and an internet connection for the first install.
+you'll need: **Python 3.10–3.13** (3.14+ is not supported yet — some packages have no wheels), **FFmpeg** on PATH, and internet for the first install. that's it.
 
 ```powershell
 git clone https://github.com/AmjadAbubkr/clipper.git
@@ -14,40 +14,40 @@ cd clipper\engine\neon
 .\run.ps1
 ```
 
-The first run creates a private `.venv` and installs packages (a few minutes), then opens the simple UI at <http://127.0.0.1:8770/simple>:
+first run = clipper creates its own `.venv`, installs the packages (give it a few minutes), then opens the simple UI at <http://127.0.0.1:8770/simple>:
 
-1. Paste a video link
-2. Choose **Captions: On/Off** and a caption style (Clean, Karaoke, Hormozi, Bold, Boxed, TikTok)
-3. Pick the language (العربية / Auto / English) and how many clips
-4. Press **Make clips** — watch progress, preview, and download the MP4s
+1. drop a video link
+2. pick **captions on/off** + a caption style (clean, karaoke, hormozi, bold, boxed, tiktok)
+3. pick the language (العربية / auto / english) + how many clips
+4. hit **cook my clips** — watch it work, preview, download the mp4s
 
-Prefer one-click setup? [`engine/neon/install.ps1`](engine/neon/install.ps1) installs Python/FFmpeg if missing, creates a Desktop shortcut, and starts the app. (Upstream Hinglish installer messages are being rewritten for Clipper — see docs/ARCHITECTURE.md.)
+want the one-click version? [`engine/neon/install.ps1`](engine/neon/install.ps1) installs python/ffmpeg if missing, drops a desktop shortcut, and starts the app. (upstream hinglish installer messages are getting the clipper rewrite too — see docs/ARCHITECTURE.md.)
 
-More interfaces, same engine:
+more ways in, same engine:
 
-- **Advanced studio** — <http://127.0.0.1:8770/> (full NeonClipping UI: editor, live clipping, library)
-- **Phone view** — start with `NEONCLIPPING_LAN=1` in the environment, then open the printed `http://<your-lan-ip>:8770/m` on a phone on the same Wi-Fi and enter the PIN shown in the PC console. The phone is a remote control/viewer; the PC does all the work.
+- **advanced studio** — <http://127.0.0.1:8770/> (full neonclipping ui: editor, live clipping, library)
+- **phone view** — set `NEONCLIPPING_LAN=1` in the environment, open the printed `http://<your-lan-ip>:8770/m` on a phone on the same wi-fi, and punch in the PIN from the pc console. your phone is the remote; the pc does all the heavy lifting.
 
-## Desktop app
+## desktop app
 
-A native Windows desktop app (Tauri shell + the Python engine as a sidecar) is under construction in [`apps/desktop/`](apps/desktop/) — one clean window with the same paste-link flow, no browser. Status and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+a native windows desktop app (tauri shell + python engine sidecar) is cooking in [`apps/desktop/`](apps/desktop/) — one clean window, same paste-a-link flow, zero browser. status + roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Repository layout
+## repository layout
 
 | Path | What |
 |---|---|
-| `engine/neon/` | Clipping engine (vendored from [NeonClipping](https://github.com/iamajmeena/neonclipping), AGPL-3.0, with Clipper's Arabic/captions fixes — see [NOTICE](NOTICE)). FastAPI server on port 8770. |
-| `automation/social_automation/` | Scheduling & publishing suite: clip selection/caption helpers, Instagram/TikTok publishers, and an MCP client for the optional external [AutoClip](https://github.com/iamajmeena/neonclipping) app. |
-| `apps/desktop/` | Tauri desktop shell (Windows first). Scaffold — first compiled build is the next milestone. |
-| `docs/ARCHITECTURE.md` | How the pieces fit together, decisions, roadmap, known limitations. |
+| `engine/neon/` | clipping engine (vendored from [NeonClipping](https://github.com/iamajmeena/neonclipping), AGPL-3.0, with clipper's arabic/captions fixes — see [NOTICE](NOTICE)). fastapi server on port 8770. |
+| `automation/social_automation/` | scheduling + publishing suite: clip selection/caption helpers, instagram/tiktok publishers, and an mcp client for the optional external [AutoClip](https://github.com/iamajmeena/neonclipping) app. |
+| `apps/desktop/` | tauri desktop shell (windows first). scaffold — first compiled build is the next milestone. |
+| `docs/ARCHITECTURE.md` | how the pieces fit together, decisions, roadmap, known limitations. |
 
-## Development
+## development
 
 ```powershell
 cd engine\neon
 .venv\Scripts\python.exe -m unittest discover -s tests   # engine test suite
 ```
 
-## License
+## license
 
-AGPL-3.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Clipper is based on NeonClipping by Ajay K Meena; if Clipper saves you time, consider starring the [upstream project](https://github.com/iamajmeena/neonclipping) too.
+AGPL-3.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). clipper is built on neonclipping by ajay k meena; if clipper saves you time, consider starring the [upstream project](https://github.com/iamajmeena/neonclipping) too.
